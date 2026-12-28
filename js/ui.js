@@ -11,6 +11,7 @@ window.SGUI = (() => {
     selectedMapCity: null,
     modal: null,             // { type, ... }
     titleMode: 'presets',    // presets | custom
+    selectedScenario: 'sc_190',
     selectedPreset: 'lumeng',
     custom: {
       name: '陆昭',
@@ -210,18 +211,33 @@ window.SGUI = (() => {
       </div>
     `;
 
+    const scenarioCards = SGData.SCENARIOS.map(sc => `
+      <button class="scenario-btn ${ui.selectedScenario === sc.id ? 'active' : ''}" data-action="pick-scenario" data-id="${sc.id}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <strong class="serif" style="font-size:14px;">${esc(sc.name)}</strong>
+          <span class="preset-tag" style="font-size:11px;">${esc(sc.tag)}</span>
+        </div>
+        <div style="font-size:12px;color:var(--ink-soft);line-height:1.4;">${esc(sc.desc)}</div>
+      </button>
+    `).join('');
+
     app.innerHTML = `
       <div class="title-screen">
         <div class="title-inner">
           <div class="title-hero">
             <div class="title-seal">志</div>
             <h1>三国立志传 · 风云录</h1>
-            <p class="title-sub">初平元年 · 仿太阁立志传个人视角养成策略 RPG — 仕官评定 · 跑商巨贾 · 名将印札 · 单挑舌战合战</p>
+            <p class="title-sub">V2.0 烽火纪元 · 三大历史剧本 · 48位名将 · 专属列传与分支剧情 · 副将联姻 · 演武清谈大会</p>
             <div class="title-actions-row">
               ${autoSave ? `<button class="btn btn-gold" data-action="load-save" data-key="${autoSave.key}">继续征程：${esc(autoSave.name)}（${esc(autoSave.date)}）</button>` : ''}
               <button class="btn ${ui.titleMode === 'presets' ? 'btn-primary' : ''}" data-action="title-mode" data-mode="presets">历史主角开局</button>
               <button class="btn ${ui.titleMode === 'custom' ? 'btn-primary' : ''}" data-action="title-mode" data-mode="custom">自建原创武将</button>
             </div>
+          </div>
+
+          <div class="card" style="padding:11px 12px;">
+            <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin-bottom:8px;">一、选择历史剧本时代</div>
+            <div class="scenario-grid">${scenarioCards}</div>
           </div>
 
           ${ui.titleMode === 'presets' ? `
@@ -328,6 +344,53 @@ window.SGUI = (() => {
   function renderActiveTaskCard(s) {
     const p = s.player;
     const parts = [];
+
+    if (s.pendingStoryEvent) {
+      const ev = SGData.BRANCHING_EVENTS.find(x => x.id === s.pendingStoryEvent);
+      if (ev) {
+        parts.push(`
+          <div class="arc-card ready" style="border-color:#e56b52;background:linear-gradient(135deg,#471d18 0%,#2d1814 100%);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div>
+                <div class="serif" style="font-size:15px;font-weight:700;color:#ffdca2;">★ 时代风云触发 · ${esc(ev.title)}</div>
+                <div style="font-size:12px;color:#e5ccb8;margin-top:2px;">${esc(ev.scene)} — 你的抉择将改变名将关系与天下大势！</div>
+              </div>
+              <button class="btn btn-sm btn-gold" data-action="open-story-event" data-id="${ev.id}">赴约抉择</button>
+            </div>
+          </div>
+        `);
+      }
+    }
+
+    const tour = SGEngine.getActiveTournament();
+    if (tour) {
+      parts.push(`
+        <div class="mission-banner" style="border-left-color:var(--gold);background:linear-gradient(135deg,#fff5d6 0%,#f4deb0 100%);">
+          <div class="mission-banner-text">
+            <div class="mission-banner-title" style="color:#7e520e;">★ ${esc(tour.name)}</div>
+            <div class="mission-banner-sub">本月限定三连战盛会！夺魁赢 800 贯、名望与传世神兵！</div>
+          </div>
+          <button class="btn btn-sm btn-gold" data-action="start-tournament">参赛</button>
+        </div>
+      `);
+    }
+
+    const arc = SGEngine.getCurrentArcChapter();
+    if (arc) {
+      parts.push(`
+        <div class="arc-card ${arc.ready ? 'ready' : ''}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong class="serif" style="font-size:14px;color:#f6d58b;">列传 · ${esc(arc.chapter)}</strong>
+            <span style="font-size:11px;color:#cbb89b;">${arc.stepIdx + 1}/${arc.totalSteps}</span>
+          </div>
+          <div style="font-size:12px;color:#ede0c8;line-height:1.45;">目标：${esc(arc.goalText)}</div>
+          ${arc.ready
+            ? `<button class="btn btn-sm btn-gold btn-block" data-action="claim-arc">★ 列传达成！开启剧情并领专属奖励</button>`
+            : `<div style="font-size:11px;color:#c9b594;">奖励：${esc(arc.rewardText)}</div>`}
+        </div>
+      `);
+    }
+
     if (p.mission) {
       const m = p.mission;
       parts.push(`
@@ -761,6 +824,44 @@ window.SGUI = (() => {
 
       <div class="card">
         <div class="card-title">
+          <span>随行副将、伴侣与商栈产业</span>
+          <span class="pill pill-gold">副将 ${(p.companions || []).length}/2 · 商栈 ${(p.shops || []).length}/4</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+          <div>
+            <strong>随行副将（合战亲自率军出阵）：</strong>
+            ${(p.companions || []).length
+              ? p.companions.map(cid => `<span class="pill pill-jade">${esc(s.heroes[cid]?.name || cid)}</span>`).join(' ')
+              : `<span style="color:var(--ink-faint);">暂无（与名将亲密≥75可邀请同行）</span>`}
+          </div>
+          <div>
+            <strong>结发伴侣：</strong>
+            ${p.spouseId && s.heroes[p.spouseId]
+              ? `<span class="pill pill-red">${esc(s.heroes[p.spouseId].name)} ♥（全属性加成 · 休养仅2日）</span>`
+              : `<span style="color:var(--ink-faint);">暂无（与红颜名士亲密≥85可提亲）</span>`}
+          </div>
+          <div>
+            <strong>名下商栈：</strong>
+            ${(p.shops || []).length
+              ? p.shops.map(cid => `<span class="pill pill-gold">${esc(s.cities[cid]?.name || cid)}商栈</span>`).join(' ')
+              : `<span style="color:var(--ink-faint);">暂无（可于各城【市集】购置旺铺坐享月红利）</span>`}
+          </div>
+          ${(p.badges || []).length ? `<div><strong>传奇称号：</strong>${p.badges.map(b => `<span class="pill pill-red">★ ${esc(b)}</span>`).join(' ')}</div>` : ''}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">随身灵药（即时回体，不耗天数）</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          ${Object.values(SGData.CONSUMABLES).map(it => {
+            const cnt = p.items?.[it.id] || 0;
+            return `<button class="btn btn-sm ${cnt > 0 ? 'btn-gold' : ''}" data-action="use-item" data-id="${it.id}" ${cnt <= 0 ? 'disabled' : ''}>服用${it.name}（余${cnt}）</button>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
           <span>名品珍宝与商货（货车 ${SGEngine.getUsedCargo()}/${SGEngine.getMaxCargo()}）</span>
         </div>
         ${p.treasures.length ? `
@@ -794,6 +895,26 @@ window.SGUI = (() => {
             </div>
           </div>
         ` : ''}
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>立志传奇成就图鉴</span>
+          <span class="pill pill-red">${(p.achievements || []).length} / ${SGData.ACHIEVEMENTS.length}</span>
+        </div>
+        <div class="achieve-grid">
+          ${SGData.ACHIEVEMENTS.map(a => {
+            const done = (p.achievements || []).includes(a.id);
+            return `
+              <div class="achieve-item ${done ? 'done' : ''}">
+                <div style="font-weight:700;font-size:13px;color:${done ? 'var(--cinnabar-dark)' : 'var(--ink-soft)'};">
+                  ${done ? '★ ' : '○ '}${a.name}
+                </div>
+                <div style="font-size:11px;color:var(--ink-faint);margin-top:2px;">${a.desc}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
       </div>
     `;
   }
@@ -980,9 +1101,22 @@ window.SGUI = (() => {
       const p = s.player;
       const city = s.cities[p.city];
       const sub = m.subTab || 'goods';
+      const hasShop = p.shops.includes(city.id);
+      const shopCost = (p.skills.commerce || 0) >= 3 ? 500 : 600;
       title = `${city.name} · 市集与珍宝阁`;
       const used = SGEngine.getUsedCargo(), cap = SGEngine.getMaxCargo();
       body = `
+        <div class="mission-banner" style="border-left-color:var(--gold);">
+          <div class="mission-banner-text">
+            <div class="mission-banner-title" style="color:#7e591c;">
+              ${hasShop ? `★ 本城已设自营商栈（买九折 · 卖+8% · 每月坐收红利）` : `本城旺铺待售（名下商栈 ${p.shops.length}/4）`}
+            </div>
+            <div class="mission-banner-sub">
+              ${hasShop ? '商栈同时增加 6 点载货上限！' : `投资 ${shopCost} 贯开设商栈，享本城买卖折扣且每月自动派发分红！`}
+            </div>
+          </div>
+          ${!hasShop ? `<button class="btn btn-sm btn-gold" data-action="buy-shop" ${(p.gold < shopCost || p.shops.length >= 4) ? 'disabled' : ''}>购置(${shopCost}贯)</button>` : ''}
+        </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <div style="display:flex;gap:6px;">
             <button class="btn btn-sm ${sub === 'goods' ? 'btn-primary' : ''}" data-action="market-sub" data-sub="goods">特产跑商</button>
@@ -993,9 +1127,9 @@ window.SGUI = (() => {
         ${sub === 'goods' ? `
           <div class="card" style="padding:8px 12px;">
             ${SGData.GOODS.filter(g => city.specialty.includes(g.id) || city.hotBuy.includes(g.id) || p.cargo[g.id]).map(g => {
-              const price = city.prices[g.id];
-              const commBonus = 1 + (p.skills.commerce || 0) * 0.04;
-              const sellP = Math.round(price * commBonus);
+              const buyP = Math.round(city.prices[g.id] * (hasShop ? 0.9 : 1.0));
+              const commBonus = 1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0);
+              const sellP = Math.round(city.prices[g.id] * commBonus);
               const stock = city.stock[g.id] || 0;
               const held = p.cargo[g.id];
               const isSpec = city.specialty.includes(g.id);
@@ -1010,7 +1144,7 @@ window.SGUI = (() => {
                       ${held ? `<span class="pill pill-gold">持${held.qty}(均${held.avgCost})</span>` : ''}
                     </div>
                     <div style="font-size:12px;color:var(--ink-faint);margin-top:2px;">
-                      买价 <strong>${price}</strong> / 卖价 <strong>${sellP}</strong> 贯 · 库存 ${stock}
+                      买价 <strong>${buyP}</strong> / 卖价 <strong>${sellP}</strong> 贯 · 库存 ${stock}
                     </div>
                   </div>
                   <div style="display:flex;gap:5px;flex-shrink:0;">
@@ -1046,12 +1180,16 @@ window.SGUI = (() => {
     else if (m.type === 'tavern') {
       const p = s.player;
       const city = s.cities[p.city];
+      const remainingStories = SGData.BRANCHING_EVENTS.filter(ev => !s.triggeredBranchEvents.includes(ev.id)).length;
       title = `${city.name} · 醉月酒肆`;
       body = `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button class="btn btn-gold" data-action="tavern-drink">把酒小憩（25贯 · 体+38 · 获商情）</button>
-          <button class="btn btn-jade" data-action="tavern-treat">宴请全城豪杰（90贯 · 全员亲密+8）</button>
+          <button class="btn btn-gold" data-action="tavern-drink">把酒小憩（25贯·回体·商情）</button>
+          <button class="btn btn-jade" data-action="tavern-treat">宴请豪杰（90贯·全城亲密+8）</button>
         </div>
+        <button class="btn btn-primary btn-block" data-action="tavern-rumor" ${remainingStories === 0 ? 'disabled' : ''}>
+          ★ 打探天下风云奇闻（40贯 · 触发分支剧情 · 余 ${remainingStories} 段）
+        </button>
         ${m.tip ? `<div class="mission-banner" style="border-left-color:var(--jade);"><div class="mission-banner-text">${esc(m.tip)}</div></div>` : ''}
         <div class="card">
           <div class="card-title">江湖悬赏榜单（赚取盘缠与名望）</div>
@@ -1075,9 +1213,34 @@ window.SGUI = (() => {
     else if (m.type === 'dojo' || m.type === 'academy') {
       const p = s.player;
       const isDojo = m.type === 'dojo';
-      title = isDojo ? '武馆 · 演武修习' : '书院医馆 · 研学修艺';
+      const tour = SGEngine.getActiveTournament();
+      const matchTour = tour && ((isDojo && tour.type === 'duel') || (!isDojo && tour.type === 'debate'));
+      title = isDojo ? '武馆 · 演武修习' : '书院医馆 · 研学与药柜';
       const ids = isDojo ? ['martial', 'cavalry', 'archery', 'tactics'] : ['commerce', 'rhetoric', 'farming', 'etiquette', 'espionage', 'medicine'];
       body = `
+        ${matchTour ? `
+          <div class="arc-card ready">
+            <div style="font-size:15px;font-weight:700;color:#f6d58b;">★ ${esc(tour.name)}</div>
+            <div style="font-size:12px;color:#ead9ba;">${esc(tour.desc)}</div>
+            <button class="btn btn-gold btn-block" data-action="start-tournament">立即登台参赛（三连战夺魁！）</button>
+          </div>
+        ` : ''}
+        ${!isDojo ? `
+          <div class="card" style="padding:10px 12px;">
+            <div class="card-title">医馆药柜 · 随身灵药（不耗天数即刻回体）</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${Object.values(SGData.CONSUMABLES).map(it => `
+                <div class="trade-row" style="padding:6px 0;">
+                  <div>
+                    <strong>${it.name}</strong> <span class="pill pill-jade">持有 ${p.items?.[it.id] || 0}</span>
+                    <div style="font-size:12px;color:var(--ink-faint);">${it.desc}</div>
+                  </div>
+                  <button class="btn btn-sm btn-gold" data-action="buy-item" data-id="${it.id}" ${p.gold < it.price ? 'disabled' : ''}>${it.price}贯</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
         <div style="font-size:12px;color:var(--ink-soft);">
           每次修习需束脩 <strong>50 贯</strong>、体力 <strong>18</strong>、耗时 <strong>4 日</strong>。选择「亲自演练」通过时机挑战可获 <strong>1.8 倍</strong> 经验！
         </div>
@@ -1107,18 +1270,37 @@ window.SGUI = (() => {
 
     else if (m.type === 'residence') {
       const p = s.player;
+      const spouse = p.spouseId ? s.heroes[p.spouseId] : null;
       title = `${s.cities[p.city].name} · 个人宅邸`;
       body = `
+        ${spouse ? `
+          <div class="card" style="background:#fffaf0;border-color:var(--gold);display:flex;align-items:center;gap:12px;">
+            ${renderPortrait(spouse.name, spouse.faction, spouse.motif, 52)}
+            <div style="min-width:0;flex:1;">
+              <strong class="serif" style="font-size:16px;">结发伴侣 · ${esc(spouse.name)}</strong>
+              <div style="font-size:12px;color:var(--ink-soft);margin-top:3px;">“夫君奔波辛苦，快歇息两日吧，茶汤与药膏都已备妥。”</div>
+            </div>
+          </div>
+        ` : ''}
         <div class="card">
           <p style="margin:0 0 12px;font-size:13px;color:var(--ink-soft);">
-            闭门静养三日，可不花分文将体力恢复至满值（当前 ${p.hp}/${p.maxHp}）。
+            闭门静养 ${spouse ? '<strong>2 日（伴侣悉心照料提速！）</strong>' : '<strong>3 日</strong>'}，免费将体力恢复至满值（当前 ${p.hp}/${p.maxHp}）${spouse ? '，并有几率获赠灵药或灯下论艺！' : '。'}
           </p>
-          <button class="btn btn-jade btn-block" data-action="rest-home">在家休养三日（体力全满）</button>
+          <button class="btn btn-jade btn-block" data-action="rest-home">在家休养${spouse ? '两' : '三'}日（体力全满）</button>
+        </div>
+        <div class="card">
+          <div class="card-title">随身灵药（立即回体，不耗天数）</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            ${Object.values(SGData.CONSUMABLES).map(it => {
+              const cnt = p.items?.[it.id] || 0;
+              return `<button class="btn btn-sm ${cnt > 0 ? 'btn-gold' : ''}" data-action="use-item" data-id="${it.id}" ${cnt <= 0 ? 'disabled' : ''}>服用${it.name}（余${cnt}）</button>`;
+            }).join('')}
+          </div>
         </div>
         <div class="card">
           <div class="card-title">快捷前往</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button class="btn" data-action="close-and-tab" data-tab="profile">整备宝物与技艺</button>
+            <button class="btn" data-action="close-and-tab" data-tab="profile">整备宝物与成就</button>
             <button class="btn" data-action="open-save">保存 / 读取进度</button>
           </div>
         </div>
@@ -1135,6 +1317,8 @@ window.SGUI = (() => {
       const tech = SGData.TECHNIQUES[h.tech];
       const likeMap = { weapon:'兵器', mount:'名马', book:'典籍', art:'古玩茶器', wine:'名酒' };
       const likesTxt = pers ? pers.likes.map(k => likeMap[k]).join('、') : '';
+      const isComp = (p.companions || []).includes(h.id);
+      const isSpouse = p.spouseId === h.id;
 
       title = `${h.name} · 字${h.zi}`;
       body = `
@@ -1146,13 +1330,15 @@ window.SGUI = (() => {
                 <strong class="serif" style="font-size:18px;">${esc(h.name)}（${esc(h.zi)}）</strong>
                 <span class="faction-flag" style="background:${f.color};">${esc(f.name)}</span>
                 ${h.cardCollected ? `<span class="seal-stamp">印札已得</span>` : ''}
+                ${isSpouse ? `<span class="pill pill-red">结发伴侣</span>` : (h.romance ? `<span class="pill pill-gold">红颜</span>` : '')}
+                ${isComp ? `<span class="pill pill-jade">随行副将</span>` : ''}
                 ${h.sworn ? `<span class="pill pill-red">义结金兰</span>` : ''}
               </div>
               <div style="font-size:12px;color:var(--ink-soft);margin-top:4px;">
                 所在：<strong>${esc(s.cities[h.city].name)}</strong> · 性格：${pers?.name}（喜：${likesTxt}）
               </div>
               <div style="font-size:12px;color:var(--cinnabar);margin-top:2px;">
-                亲密度：<strong>${h.affinity} / 100</strong>（80得印札 · 65授奥义 · 90结拜）
+                亲密度：<strong>${h.affinity} / 100</strong>（65授奥义 · 75邀副将 · 80得印札${h.romance ? ' · 85提亲' : ' · 90结拜'}）
               </div>
             </div>
           </div>
@@ -1182,9 +1368,15 @@ window.SGUI = (() => {
             <button class="btn btn-indigo" data-action="hero-duel" data-id="${h.id}">武艺切磋（单挑）</button>
             <button class="btn btn-jade" data-action="hero-debate" data-id="${h.id}">论道辩才（舌战）</button>
             <button class="btn" data-action="hero-act" data-id="${h.id}" data-act="learn" ${h.affinity < 50 ? 'disabled' : ''}>请教技艺/奥义</button>
+            <button class="btn ${isComp ? 'btn-ghost' : 'btn-jade'}" data-action="hero-companion" data-id="${h.id}" ${(!isComp && h.affinity < 75 && !h.sworn && !isSpouse) ? 'disabled' : ''}>
+              ${isComp ? '请暂离副将队' : '邀为随行副将'}
+            </button>
             ${!h.faction && p.faction
               ? `<button class="btn btn-primary" data-action="hero-act" data-id="${h.id}" data-act="recruit">劝说登用</button>`
               : `<button class="btn" data-action="hero-act" data-id="${h.id}" data-act="swear" ${(h.affinity < 90 || h.sworn) ? 'disabled' : ''}>${h.sworn ? '已结金兰' : '义结金兰'}</button>`}
+            ${h.romance
+              ? `<button class="btn btn-primary" data-action="hero-marry" data-id="${h.id}" ${(isSpouse || p.spouseId || h.affinity < 85) ? 'disabled' : ''}>${isSpouse ? '已结连理 ♥' : '倾心提亲(85)'}</button>`
+              : ''}
           </div>
           ${m.showGifts ? `
             <div class="card" style="padding:10px;">
@@ -1193,7 +1385,7 @@ window.SGUI = (() => {
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
                   ${[...new Set(p.treasures)].map(tid => {
                     const tr = SGData.TREASURES.find(x => x.id === tid);
-                    const liked = pers?.likes.includes(tr.type);
+                    const liked = pers?.likes.includes(tr.type) || (h.romance && tr.id === 'tr_phoenix_pin');
                     return `<button class="btn btn-sm ${liked ? 'btn-gold' : ''}" data-action="hero-gift" data-id="${h.id}" data-tid="${tid}">${tr.name}${liked ? '★' : ''}</button>`;
                   }).join('')}
                 </div>
@@ -1434,13 +1626,55 @@ window.SGUI = (() => {
       `;
     }
 
+    else if (m.type === 'story_event') {
+      const ev = m.event;
+      const speaker = s.heroes[ev.speakerId] || SGData.HEROES.find(x => x.id === ev.speakerId);
+      title = `风云奇遇 · ${ev.title}`;
+      body = `
+        <div class="story-scene-box">
+          <div style="display:flex;align-items:center;gap:12px;">
+            ${speaker ? renderPortrait(speaker.name, speaker.faction, speaker.motif, 54) : ''}
+            <div style="min-width:0;flex:1;">
+              <div class="serif" style="font-size:17px;font-weight:700;color:#f6d58b;">${esc(ev.title)}</div>
+              <div style="font-size:12px;color:#cbb89b;margin-top:2px;">${esc(ev.scene)}</div>
+            </div>
+          </div>
+          <p style="margin:0;font-size:14px;line-height:1.7;color:#f5ead6;">${esc(ev.body)}</p>
+        </div>
+        <div style="font-size:12px;color:var(--ink-faint);font-weight:600;">请选择你的应对之策：</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${ev.choices.map(ch => `
+            <button class="story-choice-btn" data-action="story-choice" data-effect="${ch.effect}">
+              <strong style="font-size:14px;color:var(--cinnabar-dark);">${esc(ch.label)}</strong>
+              <span style="font-size:12px;color:var(--ink-soft);">${esc(ch.sub)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    else if (m.type === 'arc_reward') {
+      title = `个人列传达成 · ${m.chapter}`;
+      body = `
+        <div class="story-scene-box">
+          <div class="serif" style="font-size:18px;font-weight:700;color:#f6d58b;">★ ${esc(m.chapter)} 圆满完成！</div>
+          <p style="margin:0;font-size:14px;line-height:1.7;color:#f7edd9;">${esc(m.storyText)}</p>
+        </div>
+        <div class="card" style="background:#fffaf0;border-color:var(--gold);">
+          <div style="font-size:12px;color:var(--ink-faint);">列传专属嘉奖</div>
+          <div style="font-size:14px;font-weight:700;color:var(--cinnabar-dark);margin-top:4px;">${esc(m.rewardText)}</div>
+        </div>
+        <button class="btn btn-primary btn-block" data-action="close-modal">继往开来 · 迈向新章</button>
+      `;
+    }
+
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
         <div class="modal-sheet">
           <div class="modal-header">
             <h2>${esc(title)}</h2>
-            ${['duel', 'debate', 'battle', 'event'].includes(m.type) && !m.combat?.done
-              ? `<span style="font-size:12px;color:#d6c5a7;">进行中</span>`
+            ${['duel', 'debate', 'battle', 'event', 'story_event'].includes(m.type) && !m.combat?.done
+              ? `<span style="font-size:12px;color:#d6c5a7;">抉择中</span>`
               : `<button class="modal-close" data-action="close-modal" aria-label="关闭">×</button>`}
           </div>
           <div class="modal-body">${body}</div>
@@ -1550,6 +1784,12 @@ window.SGUI = (() => {
     const s = SGEngine.getState();
 
     // --- 标题界面的操作 ---
+    if (act === 'pick-scenario') {
+      ui.selectedScenario = el.dataset.id;
+      SGAudio.click();
+      render();
+      return;
+    }
     if (act === 'title-mode') {
       ui.titleMode = el.dataset.mode;
       SGAudio.click();
@@ -1591,8 +1831,8 @@ window.SGUI = (() => {
     if (act === 'start-preset') {
       SGAudio.drum();
       ui.tab = 'town';
-      SGEngine.newGameFromPreset(ui.selectedPreset);
-      showToast('启程入世！先去官府或市集大展宏图吧');
+      SGEngine.newGameFromPreset(ui.selectedPreset, ui.selectedScenario);
+      showToast('启程入世！先按个人列传与官府评定大展宏图吧');
       return;
     }
     if (act === 'start-custom') {
@@ -1602,6 +1842,7 @@ window.SGUI = (() => {
         name: ui.custom.name,
         zi: ui.custom.zi,
         origin: ui.custom.origin,
+        scenarioId: ui.selectedScenario,
         stats: { lead: ui.custom.lead, war: ui.custom.war, int: ui.custom.int, pol: ui.custom.pol, charm: ui.custom.charm }
       });
       showToast('原创武将已踏入三国乱世！');
@@ -1643,7 +1884,7 @@ window.SGUI = (() => {
       return;
     }
     if (act === 'backdrop-close') {
-      if (e.target === el && ui.modal && !['duel', 'debate', 'battle', 'event'].includes(ui.modal.type)) closeModal();
+      if (e.target === el && ui.modal && !['duel', 'debate', 'battle', 'event', 'story_event'].includes(ui.modal.type)) closeModal();
       return;
     }
     if (act === 'open-save') {
@@ -1687,8 +1928,8 @@ window.SGUI = (() => {
       return;
     }
     if (act === 'rest-home') {
-      SGEngine.restAtHome();
-      showToast('休养三日，体力已完全恢复！');
+      const res = SGEngine.restAtHome();
+      showToast(res.extraMsg ? `休养${res.days}日精力尽复！${res.extraMsg}` : `休养${res.days}日，体力已完全恢复！`);
       closeModal();
       return;
     }
@@ -1753,7 +1994,7 @@ window.SGUI = (() => {
           enemyName: b.id === 'b_bandit' ? '黑风寨贼首' : '劫道绿林头目', enemyWar: b.difficulty, enemySkill: 2,
           onFinish: (win) => {
             if (win) {
-              p.gold += b.rewardGold; p.fame += b.rewardFame; p.duelWins += 1;
+              p.gold += b.rewardGold; p.fame += b.rewardFame; p.duelWins += 1; p.bountiesDone = (p.bountiesDone || 0) + 1;
               SGEngine.gainSkillXp('martial', 45);
               SGEngine.addLog(`单挑斩破贼首，完成悬赏【${b.name}】！获赏 ${b.rewardGold} 贯。`, true);
               showToast(`悬赏大胜！+${b.rewardGold}贯 · 名望+${b.rewardFame}`);
@@ -1774,7 +2015,7 @@ window.SGUI = (() => {
           enemyName: '刁钻商行管事', enemyInt: b.difficulty, enemySkill: 2, topic: '商讼曲直',
           onFinish: (win) => {
             if (win) {
-              p.gold += b.rewardGold; p.fame += b.rewardFame; p.debateWins += 1;
+              p.gold += b.rewardGold; p.fame += b.rewardFame; p.debateWins += 1; p.bountiesDone = (p.bountiesDone || 0) + 1;
               SGEngine.gainSkillXp('rhetoric', 45);
               SGEngine.addLog(`以理服人平息商讼，获赏 ${b.rewardGold} 贯！`, true);
               showToast(`舌战完胜！+${b.rewardGold}贯`);
@@ -1788,9 +2029,9 @@ window.SGUI = (() => {
         });
         openModal({ type: 'debate', combat: debate });
       } else {
-        // 医术义诊
         p.gold += b.rewardGold;
         p.fame += b.rewardFame + (p.skills.medicine || 0) * 10;
+        p.bountiesDone = (p.bountiesDone || 0) + 1;
         SGEngine.gainSkillXp('medicine', 55);
         SGEngine.addLog(`赴乡野施药义诊，活人无数，获赏 ${b.rewardGold} 贯并扬仁名！`, true);
         p.bounty = null;
@@ -1915,6 +2156,7 @@ window.SGUI = (() => {
       const rank = SGEngine.getRankInfo();
       const armySize = Math.max(p.troops, Math.round(rank.maxTroops * 0.85), Math.round(s.cities[p.city].troops * 0.45));
 
+      const compHeroes = (p.companions || []).map(cid => s.heroes[cid]).filter(Boolean);
       const battle = SGCombat.createTacticalBattle({
         playerName: p.name,
         playerStats: eff,
@@ -1923,6 +2165,7 @@ window.SGUI = (() => {
         playerTroops: armySize,
         targetCity,
         enemyLeader,
+        companions: compHeroes,
         onFinish: (win) => {
           p.hp = Math.max(10, p.hp - 25);
           SGEngine.advanceDays(8);
@@ -1999,6 +2242,10 @@ window.SGUI = (() => {
       ui.selectedMapCity = targetId;
       showToast(`跋涉 ${res.days} 日抵达【${s.cities[targetId].name}】`);
       if (res.notices.length) setTimeout(() => showToast(res.notices[0]), 900);
+      if (s.pendingStoryEvent) {
+        const bev = SGData.BRANCHING_EVENTS.find(x => x.id === s.pendingStoryEvent);
+        if (bev) { openModal({ type: 'story_event', event: bev }); return; }
+      }
       if (res.event) openModal({ type: 'event', event: res.event });
       else closeModal();
       return;
@@ -2150,6 +2397,172 @@ window.SGUI = (() => {
         }
       });
       openModal({ type: 'debate', combat: debate });
+      return;
+    }
+
+    // --- V2.0 剧情列传、分支抉择、副将、联姻、商栈、丹药与年度大会 ---
+    if (act === 'claim-arc') {
+      const res = SGEngine.claimArcChapter();
+      if (!res.ok) { showToast(res.msg); return; }
+      openModal({ type: 'arc_reward', chapter: res.chapter, storyText: res.storyText, rewardText: res.rewardText });
+      return;
+    }
+    if (act === 'open-story-event') {
+      const evId = el.dataset.id || s.pendingStoryEvent;
+      const ev = SGData.BRANCHING_EVENTS.find(x => x.id === evId);
+      if (ev) openModal({ type: 'story_event', event: ev });
+      return;
+    }
+    if (act === 'tavern-rumor') {
+      if (p.gold < 40) { showToast('打听奇闻需 40 贯茶钱！'); return; }
+      const ev = SGEngine.triggerRandomStoryEvent();
+      if (!ev) { showToast('天下已发生的重大奇闻皆已历遍，待岁月推进再探新局！'); return; }
+      p.gold -= 40;
+      SGEngine.autoSave();
+      SGAudio.drum();
+      openModal({ type: 'story_event', event: ev });
+      return;
+    }
+    if (act === 'story-choice') {
+      const res = SGEngine.resolveBranchingChoice(el.dataset.effect);
+      if (res.launch) {
+        const eff = SGEngine.getEffectiveStats();
+        const L = res.launch;
+        if (L.type === 'duel') {
+          const duel = SGCombat.createDuel({
+            playerName: p.name, playerWar: eff.war, playerSkill: p.skills.martial || 0, playerTechs: p.techs,
+            enemyName: L.enemyName, enemyWar: L.enemyWar, enemySkill: L.enemySkill || 2,
+            onFinish: (win) => {
+              if (win) { L.onWin(); showToast('奇遇激战大胜！丰厚赏赐已入囊！'); }
+              else { L.onLose(); showToast('交锋惜败，整顿后再战！'); }
+              SGEngine.checkCareerPromotion();
+              SGEngine.checkAchievements();
+              SGEngine.autoSave();
+              closeModal();
+            }
+          });
+          openModal({ type: 'duel', combat: duel });
+        } else {
+          const debate = SGCombat.createDebate({
+            playerName: p.name, playerInt: eff.int, playerSkill: p.skills.rhetoric || 0, playerTechs: p.techs,
+            enemyName: L.enemyName, enemyInt: L.enemyInt, enemySkill: L.enemySkill || 2, topic: L.topic || '天下大势',
+            onFinish: (win) => {
+              if (win) { L.onWin(); showToast('舌战折服群雄！声名远播！'); }
+              else { L.onLose(); showToast('言辞稍逊，受益匪浅！'); }
+              SGEngine.checkCareerPromotion();
+              SGEngine.checkAchievements();
+              SGEngine.autoSave();
+              closeModal();
+            }
+          });
+          openModal({ type: 'debate', combat: debate });
+        }
+      } else {
+        if (res.msg) showToast(res.msg);
+        closeModal();
+      }
+      return;
+    }
+    if (act === 'buy-shop') {
+      const res = SGEngine.buyShop(p.city);
+      showToast(res.msg);
+      render();
+      return;
+    }
+    if (act === 'buy-item') {
+      const res = SGEngine.buyConsumable(el.dataset.id);
+      showToast(res.msg);
+      render();
+      return;
+    }
+    if (act === 'use-item') {
+      const res = SGEngine.useConsumable(el.dataset.id);
+      showToast(res.msg);
+      render();
+      return;
+    }
+    if (act === 'hero-companion') {
+      const res = SGEngine.toggleCompanion(el.dataset.id);
+      if (ui.modal) ui.modal.feedback = res.msg;
+      showToast(res.msg);
+      render();
+      return;
+    }
+    if (act === 'hero-marry') {
+      const res = SGEngine.proposeMarriage(el.dataset.id);
+      if (ui.modal) ui.modal.feedback = res.msg;
+      showToast(res.msg);
+      render();
+      return;
+    }
+    if (act === 'start-tournament') {
+      const tour = SGEngine.getActiveTournament();
+      if (!tour) { showToast('当前非年度盛会月份或今年已参赛！'); return; }
+      if (p.hp < 30) { showToast('参赛需至少 30 体力，请先服药或休整！'); return; }
+      const runRound = (idx) => {
+        const opp = tour.rounds[idx];
+        const eff = SGEngine.getEffectiveStats();
+        const isLast = idx === tour.rounds.length - 1;
+        if (tour.type === 'duel') {
+          const duel = SGCombat.createDuel({
+            playerName: p.name, playerWar: eff.war, playerSkill: p.skills.martial || 0, playerTechs: p.techs,
+            enemyName: `大会第${idx + 1}战·${opp.name}`, enemyWar: opp.war, enemySkill: opp.skill, enemyTech: opp.tech,
+            onFinish: (win) => {
+              if (win) {
+                p.duelWins += 1;
+                SGEngine.gainSkillXp('martial', 45);
+                if (!isLast) {
+                  showToast(`第 ${idx + 1} 战告捷！迎战下一轮强敌！`);
+                  runRound(idx + 1);
+                } else {
+                  p.hp = Math.max(10, p.hp - 30);
+                  const rw = SGEngine.finishTournament('duel', true);
+                  SGEngine.advanceDays(3);
+                  showToast(`勇夺【天下武魁】！获 800 贯及名宝【${rw.prize}】！`);
+                  closeModal();
+                }
+              } else {
+                p.hp = Math.max(10, p.hp - 25);
+                SGEngine.finishTournament('duel', false);
+                SGEngine.advanceDays(2);
+                showToast(`止步第 ${idx + 1} 轮，来年再战！`);
+                closeModal();
+              }
+            }
+          });
+          openModal({ type: 'duel', combat: duel });
+        } else {
+          const debate = SGCombat.createDebate({
+            playerName: p.name, playerInt: eff.int, playerSkill: p.skills.rhetoric || 0, playerTechs: p.techs,
+            enemyName: `清谈第${idx + 1}战·${opp.name}`, enemyInt: opp.int, enemySkill: opp.skill, topic: '治国安邦策',
+            onFinish: (win) => {
+              if (win) {
+                p.debateWins += 1;
+                SGEngine.gainSkillXp('rhetoric', 45);
+                if (!isLast) {
+                  showToast(`第 ${idx + 1} 轮胜出！晋级下一场论战！`);
+                  runRound(idx + 1);
+                } else {
+                  p.hp = Math.max(10, p.hp - 25);
+                  const rw = SGEngine.finishTournament('debate', true);
+                  SGEngine.advanceDays(3);
+                  showToast(`荣登【九州名辩】！获 800 贯及典籍【${rw.prize}】！`);
+                  closeModal();
+                }
+              } else {
+                p.hp = Math.max(10, p.hp - 20);
+                SGEngine.finishTournament('debate', false);
+                SGEngine.advanceDays(2);
+                showToast(`清谈止步第 ${idx + 1} 轮，回去精研策论！`);
+                closeModal();
+              }
+            }
+          });
+          openModal({ type: 'debate', combat: debate });
+        }
+      };
+      SGAudio.drum();
+      runRound(0);
       return;
     }
 

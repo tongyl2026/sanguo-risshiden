@@ -355,7 +355,7 @@ html, body {
 .top-metrics {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 12px;
   color: var(--lacquer-muted);
   flex-wrap: nowrap;
@@ -368,7 +368,7 @@ html, body {
 .metric-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   white-space: nowrap;
 }
 
@@ -380,7 +380,7 @@ html, body {
 
 .hp-mini {
   display: inline-block;
-  width: 54px;
+  width: 42px;
   height: 6px;
   background: rgba(255, 255, 255, 0.16);
   border-radius: 3px;
@@ -402,6 +402,12 @@ html, body {
   min-height: 0;
   display: flex;
   overflow: hidden;
+}
+
+.mobile-only-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .desktop-sidebar {
@@ -1333,3 +1339,103 @@ html, body {
   from { transform: translateY(24px); opacity: 0.6; }
   to { transform: translateY(0); opacity: 1; }
 }
+
+/* ==========================================================================
+   V2.0 剧本选择、列传剧情卡片、分支抉择与成就图鉴样式
+   ========================================================================== */
+.scenario-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .scenario-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.scenario-btn {
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  border-radius: 10px;
+  padding: 10px 11px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.15s, transform 0.12s;
+}
+
+.scenario-btn.active {
+  border: 2px solid var(--cinnabar);
+  background: #fff9ec;
+  box-shadow: 0 4px 12px rgba(166, 43, 34, 0.12);
+}
+
+.arc-card {
+  background: linear-gradient(135deg, #2d2219 0%, #3d2c1f 100%);
+  color: #f6ecd7;
+  border: 1px solid #96723b;
+  border-radius: 12px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: var(--shadow-sm);
+}
+
+.arc-card.ready {
+  border-color: var(--gold-bright);
+  box-shadow: 0 4px 18px rgba(176, 128, 42, 0.28);
+}
+
+.story-scene-box {
+  background: linear-gradient(180deg, #2a2019 0%, #3a2b20 100%);
+  color: #f8eed9;
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid #7c5f3c;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.story-choice-btn {
+  width: 100%;
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-border);
+  border-radius: 10px;
+  padding: 11px 12px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.story-choice-btn:hover { border-color: var(--cinnabar); }
+.story-choice-btn:active { transform: scale(0.985); }
+
+.achieve-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.achieve-item {
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--paper-border);
+  opacity: 0.62;
+}
+
+.achieve-item.done {
+  opacity: 1;
+  background: #fff9eb;
+  border-color: var(--gold);
+}
+

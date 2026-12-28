@@ -279,7 +279,7 @@ window.SGCombat = (() => {
   /* ------------------------------------------------------------------------
      3. 战棋合战引擎 (6列 x 5行 竖屏手机优化战棋)
      ------------------------------------------------------------------------ */
-  function createTacticalBattle({ playerName, playerStats, playerSkills, playerTechs, playerTroops, targetCity, enemyLeader, onFinish }) {
+  function createTacticalBattle({ playerName, playerStats, playerSkills, playerTechs, playerTroops, targetCity, enemyLeader, companions = [], onFinish }) {
     const COLS = 6, ROWS = 5;
     // 构建地形图
     const terrain = [];
@@ -295,15 +295,23 @@ window.SGCombat = (() => {
       terrain.push(row);
     }
 
-    const totalAlly = Math.max(1800, playerTroops || 2400);
+    const compBonus = companions.length * 450;
+    const totalAlly = Math.max(1800, (playerTroops || 2400) + compBonus);
     const totalEnemy = Math.max(2200, Math.min(9500, Math.round(targetCity.troops * 0.55)));
     const eLead = enemyLeader ? enemyLeader.lead : 75;
     const eWar = enemyLeader ? enemyLeader.war : 74;
 
+    const c1 = companions[0] || null;
+    const c2 = companions[1] || null;
+
     const units = [
-      { id: 'a1', side: 'ally',  name: playerName.slice(0, 2), type: 'cav',  typeLabel: '骑', r: 4, c: 3, hp: Math.round(totalAlly * 0.44), maxHp: Math.round(totalAlly * 0.44), atk: playerStats.lead * 0.55 + playerStats.war * 0.45 + (playerSkills.cavalry || 0) * 5, move: 2, range: 1, acted: false },
-      { id: 'a2', side: 'ally',  name: '前锋',                 type: 'inf',  typeLabel: '步', r: 4, c: 1, hp: Math.round(totalAlly * 0.30), maxHp: Math.round(totalAlly * 0.30), atk: playerStats.lead * 0.6 + 24, move: 2, range: 1, acted: false },
-      { id: 'a3', side: 'ally',  name: '弓营',                 type: 'arch', typeLabel: '弓', r: 4, c: 4, hp: Math.round(totalAlly * 0.26), maxHp: Math.round(totalAlly * 0.26), atk: playerStats.lead * 0.5 + 22 + (playerSkills.archery || 0) * 6, move: 1, range: 2, acted: false },
+      { id: 'a1', side: 'ally',  name: playerName.slice(0, 2), type: 'cav',  typeLabel: '骑', r: 4, c: 3, hp: Math.round(totalAlly * 0.42), maxHp: Math.round(totalAlly * 0.42), atk: playerStats.lead * 0.55 + playerStats.war * 0.45 + (playerSkills.cavalry || 0) * 5, move: 2, range: 1, acted: false },
+      c1
+        ? { id: 'a2', side: 'ally', name: c1.name.slice(0, 2), type: c1.motif === 'bow' ? 'arch' : 'cav', typeLabel: c1.motif === 'bow' ? '弓' : '将', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: c1.lead * 0.52 + Math.max(c1.war, c1.int) * 0.48 + 14, move: c1.motif === 'bow' ? 1 : 2, range: c1.motif === 'bow' ? 2 : 1, acted: false }
+        : { id: 'a2', side: 'ally', name: '前锋',               type: 'inf',  typeLabel: '步', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: playerStats.lead * 0.6 + 24, move: 2, range: 1, acted: false },
+      c2
+        ? { id: 'a3', side: 'ally', name: c2.name.slice(0, 2), type: 'arch', typeLabel: '副', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: c2.lead * 0.5 + Math.max(c2.war, c2.int) * 0.48 + 14, move: 1, range: 2, acted: false }
+        : { id: 'a3', side: 'ally', name: '弓营',               type: 'arch', typeLabel: '弓', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: playerStats.lead * 0.5 + 22 + (playerSkills.archery || 0) * 6, move: 1, range: 2, acted: false },
 
       { id: 'e1', side: 'enemy', name: (enemyLeader ? enemyLeader.name : '守将').slice(0, 2), type: 'inf', typeLabel: '守', r: 0, c: 2, hp: Math.round(totalEnemy * 0.42), maxHp: Math.round(totalEnemy * 0.42), atk: eLead * 0.55 + eWar * 0.4, move: 1, range: 1, acted: false },
       { id: 'e2', side: 'enemy', name: '骁骑',                 type: 'cav',  typeLabel: '骑', r: 1, c: 1, hp: Math.round(totalEnemy * 0.31), maxHp: Math.round(totalEnemy * 0.31), atk: eLead * 0.55 + 20, move: 2, range: 1, acted: false },
@@ -454,6 +462,16 @@ window.SGCombat = (() => {
       if (t.id === 'rally_drum') {
         allies.forEach(a => { a.hp = clamp(a.hp + Math.round(a.maxHp * 0.2), 0, a.maxHp); a.acted = false; });
         battle.log = `【战法·${t.name}】战鼓震天！全军重整旗鼓恢复兵力，并可再度行动！`;
+        SGAudio.fanfare();
+      } else if (t.id === 'white_cloak') {
+        let total = 0;
+        enemies.forEach(e => {
+          const d = Math.round(380 + (playerStats.int || 75) * 4.8 + (playerSkills.espionage || 0) * 110);
+          e.hp = Math.max(0, e.hp - d);
+          total += d;
+        });
+        allies.forEach(a => { a.acted = false; });
+        battle.log = `【战法·${t.name}】白衣奇兵暗渡突袭，敌军大乱折损 ${total} 兵马，我军全员乘胜再动！`;
         SGAudio.fanfare();
       } else if (t.id === 'fire_attack' || t.id === 'arrow_volley') {
         let total = 0;
