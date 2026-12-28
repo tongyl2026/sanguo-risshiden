@@ -95,6 +95,11 @@ window.SGEngine = (() => {
     });
 
     const factions = deepClone(SGData.FACTIONS);
+    if (scenarioId === 'sc_200' || scenarioId === 'sc_208') {
+      factions.lu.name = '西凉马氏';
+      factions.lu.short = '马';
+      factions.lu.leaderId = 'machao';
+    }
     return { sc, cities, heroes, factions };
   }
 
@@ -506,7 +511,8 @@ window.SGEngine = (() => {
         else {
           p.gold -= 200;
           const prev = p.cargo.armor || { qty: 0, avgCost: 0 };
-          p.cargo.armor = { qty: prev.qty + 4, avgCost: 50 };
+          const nextQty = prev.qty + 4;
+          p.cargo.armor = { qty: nextQty, avgCost: Math.round((prev.qty * prev.avgCost + 200) / nextQty) };
           msg = '趁乱仅以 200 贯吃下 4 副【精铁札甲】，速去热销城池暴利转卖吧！';
           SGAudio.coin();
         }
@@ -750,15 +756,19 @@ window.SGEngine = (() => {
   // 年度盛会（4月春季英雄演武大会 / 10月秋季名士清谈大会）
   function getActiveTournament() {
     if (!state) return null;
+    const pName = state.player.name;
     if (state.month === 4 && state.tournamentDoneYear.duel !== state.year) {
+      const duelFinal = pName === '赵云'
+        ? { name: '吕布', war: 95, skill: 4, tech: 'musou_dance' }
+        : { name: '赵云', war: 93, skill: 4, tech: 'snake_spear' };
       return {
         type: 'duel',
         name: `${state.year}年 · 春季英雄演武大会`,
         desc: '三连战淘汰赛！连克三员虎将即可荣膺【天下武魁】，赢取 800 贯、120 名望与 4-5 品神兵！',
         rounds: [
-          { name: '颜良', war: 82, skill: 3, tech: 'azure_slash' },
-          { name: '太史慈', war: 88, skill: 3, tech: 'tyrant_strike' },
-          { name: '赵云（或吕布）', war: 94, skill: 4, tech: 'snake_spear' }
+          { name: pName === '颜良' ? '文丑' : '颜良', war: 82, skill: 3, tech: 'azure_slash' },
+          { name: pName === '太史慈' ? '甘宁' : '太史慈', war: 88, skill: 3, tech: 'tyrant_strike' },
+          duelFinal
         ]
       };
     }
@@ -768,9 +778,9 @@ window.SGEngine = (() => {
         name: `${state.year}年 · 秋季名士清谈大会`,
         desc: '三连战舌战盛会！连破三代名儒即可荣膺【九州名辩】，赢取 800 贯、120 名望与绝世典籍！',
         rounds: [
-          { name: '鲁肃', int: 82, skill: 3 },
-          { name: '荀彧', int: 88, skill: 3 },
-          { name: '诸葛亮', int: 95, skill: 4 }
+          { name: pName === '鲁肃' ? '陈宫' : '鲁肃', int: 82, skill: 3 },
+          { name: pName === '荀彧' ? '庞统' : '荀彧', int: 88, skill: 3 },
+          { name: pName === '诸葛亮' ? '司马懿' : '诸葛亮', int: 95, skill: 4 }
         ]
       };
     }
@@ -838,9 +848,9 @@ window.SGEngine = (() => {
       state.day += 1;
       state.totalDays += 1;
 
-      if (state.player.mission) {
-        state.player.mission.daysLeft -= 1;
-        if (state.player.mission.daysLeft <= 0 && state.player.mission.progress < 100) {
+      if (state.player.mission && state.player.mission.progress < 100) {
+        state.player.mission.daysLeft = Math.max(0, state.player.mission.daysLeft - 1);
+        if (state.player.mission.daysLeft <= 0) {
           const m = state.player.mission;
           state.player.merit = Math.max(0, state.player.merit - 35);
           addLog(`主命【${m.name}】逾期未成，受主公斥责，功勋-35。`, true);
@@ -930,15 +940,28 @@ window.SGEngine = (() => {
     // AI 诸侯动态攻伐
     if (Math.random() < 0.56) simulateAIFactionWar(notices);
 
-    // 在野名士游历（不含随行副将与配偶）
+    // 在野名士游历（不含随行副将、配偶及当前登用任务目标）
     if (Math.random() < 0.45) {
-      const ronins = Object.values(state.heroes).filter(h => !h.faction && !p.companions.includes(h.id) && p.spouseId !== h.id);
+      const targetHero = p.mission?.targetHero;
+      const ronins = Object.values(state.heroes).filter(h => !h.faction && !p.companions.includes(h.id) && p.spouseId !== h.id && h.id !== targetHero);
       if (ronins.length) {
         const wanderer = pick(ronins);
         const nb = getNeighbors(wanderer.city);
         if (nb.length) wanderer.city = pick(nb).id;
       }
     }
+  }
+
+  function assignCityGovernor(city, factionId) {
+    if (factionId === 'player') return 'player';
+    const localFacHero = Object.values(state.heroes).find(h => h.faction === factionId && h.city === city.id);
+    if (localFacHero) return localFacHero.id;
+    const anyFacHero = Object.values(state.heroes).find(h => h.faction === factionId);
+    if (anyFacHero) {
+      anyFacHero.city = city.id;
+      return anyFacHero.id;
+    }
+    return state.factions[factionId]?.leaderId || null;
   }
 
   function simulateAIFactionWar(notices) {
@@ -965,6 +988,7 @@ window.SGEngine = (() => {
     if (atkPower > defPower * 1.08) {
       const oldFaction = defCity.faction;
       defCity.faction = atkCity.faction;
+      defCity.governor = assignCityGovernor(defCity, atkCity.faction);
       const transfer = Math.round(atkCity.troops * 0.42);
       atkCity.troops = Math.max(3000, atkCity.troops - transfer - rand(600, 1400));
       defCity.troops = Math.max(3200, transfer);
@@ -1139,11 +1163,21 @@ window.SGEngine = (() => {
     return { ok: true, days: route.days, notices, event };
   }
 
+  function getGoodPrices(cityId, goodId) {
+    const p = state.player;
+    const city = state.cities[cityId];
+    const base = city.prices[goodId];
+    const hasShop = (p.shops || []).includes(city.id);
+    const compCommBonus = (p.companions || []).some(cid => (state.heroes[cid]?.skills?.commerce || 0) >= 3) ? 0.06 : 0;
+    const buyPrice = Math.round(base * (hasShop ? 0.9 : 1.0));
+    const sellPrice = Math.round(base * (1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0) + compCommBonus));
+    return { buyPrice, sellPrice };
+  }
+
   function buyGood(goodId, qty) {
     const p = state.player;
     const city = state.cities[p.city];
-    const hasShop = p.shops.includes(city.id);
-    const price = Math.round(city.prices[goodId] * (hasShop ? 0.9 : 1.0));
+    const { buyPrice: price } = getGoodPrices(city.id, goodId);
     const avail = city.stock[goodId] || 0;
     const capLeft = getMaxCargo() - getUsedCargo();
     const realQty = Math.min(qty, avail, capLeft, Math.floor(p.gold / price));
@@ -1166,10 +1200,7 @@ window.SGEngine = (() => {
     const item = p.cargo[goodId];
     if (!item || item.qty <= 0) return { ok: false, msg: '行囊中并无此货。' };
     const realQty = Math.min(qty, item.qty);
-    const hasShop = p.shops.includes(city.id);
-    const compCommBonus = p.companions.some(cid => (state.heroes[cid]?.skills?.commerce || 0) >= 3) ? 0.06 : 0;
-    const commBonus = 1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0) + compCommBonus;
-    const sellPrice = Math.round(city.prices[goodId] * commBonus);
+    const { sellPrice } = getGoodPrices(city.id, goodId);
     const revenue = sellPrice * realQty;
     const profit = (sellPrice - item.avgCost) * realQty;
 
@@ -1387,8 +1418,8 @@ window.SGEngine = (() => {
       const trIdx = p.treasures.indexOf(payload);
       if (trIdx === -1) return { ok: false, msg: '行囊中无此珍宝' };
       const tr = SGData.TREASURES.find(x => x.id === payload);
-      if (p.equipped[tr.type] === tr.id) p.equipped[tr.type] = null;
       p.treasures.splice(trIdx, 1);
+      if (p.equipped[tr.type] === tr.id && !p.treasures.includes(tr.id)) p.equipped[tr.type] = null;
 
       const pers = SGData.PERSONALITIES[h.pers];
       const liked = (pers && pers.likes.includes(tr.type)) || (h.romance && tr.id === 'tr_phoenix_pin');
@@ -1557,6 +1588,7 @@ window.SGEngine = (() => {
     const oldFac = city.faction;
     const winFac = p.faction || 'player';
     city.faction = winFac;
+    city.governor = (winFac === 'player' || p.rank >= 6) ? 'player' : assignCityGovernor(city, winFac);
     city.troops = Math.max(4500, Math.round(p.troops * 0.85 + 2500));
     city.def = Math.max(50, city.def - 10);
     p.battleWins += 1; p.merit += 260; p.fame += 80; p.gold += 450;
@@ -1663,6 +1695,7 @@ window.SGEngine = (() => {
     gainSkillXp,
     checkCareerPromotion,
     travelTo,
+    getGoodPrices,
     buyGood,
     sellGood,
     buyTreasure,

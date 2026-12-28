@@ -20,7 +20,7 @@ window.SGCombat = (() => {
       done: false,
       winner: null,
       player: { name: playerName, war: playerWar, skill: playerSkill, hp: pMaxHp, maxHp: pMaxHp, spirit: 30, techs: playerTechs.filter(id => SGData.TECHNIQUES[id]?.mode === 'duel') },
-      enemy:  { name: enemyName,  war: enemyWar,  skill: enemySkill,  hp: eMaxHp, maxHp: eMaxHp, spirit: 25, tech: enemyTech },
+      enemy:  { name: enemyName,  war: enemyWar,  skill: enemySkill,  hp: eMaxHp, maxHp: eMaxHp, spirit: 25, tech: (enemyTech && SGData.TECHNIQUES[enemyTech]?.mode === 'duel') ? enemyTech : null },
       enemyIntent: 'heavy',
       intentHint: '',
       log: `战鼓擂响！${playerName}与${enemyName}策马出阵，一决雌雄！`,
@@ -44,12 +44,13 @@ window.SGCombat = (() => {
       // 玩家武艺越高，洞察破绽越准
       const accurate = Math.random() < (0.52 + duel.player.skill * 0.1);
       const shown = accurate ? duel.enemyIntent : moves[rand(0, 2)];
+      const eTechName = duel.enemy.tech ? SGData.TECHNIQUES[duel.enemy.tech]?.name : '绝世奥义';
       const hints = {
         heavy: `${duel.enemy.name}沉肩提刃，似欲施展刚猛重击！`,
         quick: `${duel.enemy.name}脚步微错，似要抢攻快斩！`,
         guard: `${duel.enemy.name}横兵守门，严阵架招以待！`,
         focus: `${duel.enemy.name}深吸一口气，正在暗聚斗志！`,
-        ult:   `${duel.enemy.name}杀气暴涨，蓄势欲发绝世奥义！`
+        ult:   `${duel.enemy.name}杀气暴涨，蓄势欲发【${eTechName}】！`
       };
       duel.intentHint = hints[shown] || '';
     }
@@ -66,6 +67,7 @@ window.SGCombat = (() => {
 
       const baseP = Math.round(16 + p.war * 0.24 + p.skill * 3 + rand(-2, 4));
       const baseE = Math.round(15 + e.war * 0.23 + e.skill * 2.5 + rand(-2, 4));
+      const eTechName = e.tech ? SGData.TECHNIQUES[e.tech]?.name : '绝技';
 
       // 奥义施放
       if (action === 'ult' && techId) {
@@ -83,9 +85,10 @@ window.SGCombat = (() => {
           e.spirit = Math.max(0, e.spirit - 25);
           lines.push(`敌方心神剧震，斗志大挫！`);
         }
-        if (eAct === 'heavy' || eAct === 'quick') {
-          eDmg = Math.round(baseE * 0.65);
-          lines.push(`${e.name}仓促反击，造成 ${eDmg} 点伤害。`);
+        if (eAct === 'heavy' || eAct === 'quick' || eAct === 'ult') {
+          if (eAct === 'ult') e.spirit = Math.max(0, e.spirit - 40);
+          eDmg = Math.round(baseE * (eAct === 'ult' ? 1.15 : 0.65));
+          lines.push(`${e.name}${eAct === 'ult' ? `反祭【${eTechName}】` : '仓促反击'}，造成 ${eDmg} 点伤害。`);
         }
         SGAudio.clash();
       } else if (action === 'focus') {
@@ -96,7 +99,7 @@ window.SGCombat = (() => {
         if (eAct === 'heavy' || eAct === 'quick' || eAct === 'ult') {
           eDmg = Math.round(baseE * (eAct === 'ult' ? 1.55 : 1.05));
           if (eAct === 'ult') e.spirit = Math.max(0, e.spirit - 40);
-          lines.push(`${e.name}趁隙进逼，击中你 ${eDmg} 点！`);
+          lines.push(`${e.name}${eAct === 'ult' ? `趁隙施展【${eTechName}】` : '趁隙进逼'}，击中你 ${eDmg} 点！`);
         } else {
           e.spirit = clamp(e.spirit + 22, 0, 100);
           lines.push(`${e.name}亦按兵不动，双方剑拔弩张。`);
@@ -112,7 +115,7 @@ window.SGCombat = (() => {
           const mult = action === 'guard' ? 0.85 : 1.5;
           eDmg = Math.round(baseE * mult);
           pDmg = action === 'guard' ? Math.round(baseP * 0.45) : Math.round(baseP * 0.75);
-          lines.push(`${e.name}祭出绝技猛攻！你以${names[action]}迎击，互损气血（敌-${pDmg}，我-${eDmg}）。`);
+          lines.push(`${e.name}祭出【${eTechName}】猛攻！你以${names[action]}迎击，互损气血（敌-${pDmg}，我-${eDmg}）。`);
         } else if (eAct === 'focus') {
           e.spirit = clamp(e.spirit + 22, 0, 100);
           pDmg = action === 'guard' ? 0 : Math.round(baseP * 1.15);
@@ -223,6 +226,11 @@ window.SGCombat = (() => {
           p.hp = clamp(p.hp + heal, 0, p.maxHp);
           pDmg = Math.round(baseP * 0.95);
           debate.log = `【${t.name}】你从容不迫，心神大定（论势+${heal}），顺势反诘令敌折损 ${pDmg}！`;
+        } else if (t.id === 'ghost_stratagem') {
+          pDmg = Math.round(baseP * t.power);
+          eDmg = Math.round(baseE * 0.25);
+          p.spirit = clamp(p.spirit + 15, 0, 100);
+          debate.log = `【${t.name}】连环奇谋环环相扣！重挫${e.name} ${pDmg} 点论势，且回涌才气+15！`;
         } else {
           pDmg = Math.round(baseP * t.power);
           eDmg = Math.round(baseE * 0.3);
@@ -305,17 +313,17 @@ window.SGCombat = (() => {
     const c2 = companions[1] || null;
 
     const units = [
-      { id: 'a1', side: 'ally',  name: playerName.slice(0, 2), type: 'cav',  typeLabel: '骑', r: 4, c: 3, hp: Math.round(totalAlly * 0.42), maxHp: Math.round(totalAlly * 0.42), atk: playerStats.lead * 0.55 + playerStats.war * 0.45 + (playerSkills.cavalry || 0) * 5, move: 2, range: 1, acted: false },
+      { id: 'a1', side: 'ally',  name: playerName.slice(0, 2), type: 'cav',  typeLabel: '骑', r: 4, c: 3, hp: Math.round(totalAlly * 0.42), maxHp: Math.round(totalAlly * 0.42), atk: playerStats.lead * 0.55 + playerStats.war * 0.45 + (playerSkills.cavalry || 0) * 5, move: 2, range: 1, moved: false, acted: false },
       c1
-        ? { id: 'a2', side: 'ally', name: c1.name.slice(0, 2), type: c1.motif === 'bow' ? 'arch' : 'cav', typeLabel: c1.motif === 'bow' ? '弓' : '将', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: c1.lead * 0.52 + Math.max(c1.war, c1.int) * 0.48 + 14, move: c1.motif === 'bow' ? 1 : 2, range: c1.motif === 'bow' ? 2 : 1, acted: false }
-        : { id: 'a2', side: 'ally', name: '前锋',               type: 'inf',  typeLabel: '步', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: playerStats.lead * 0.6 + 24, move: 2, range: 1, acted: false },
+        ? { id: 'a2', side: 'ally', name: c1.name.slice(0, 2), type: c1.motif === 'bow' ? 'arch' : 'cav', typeLabel: c1.motif === 'bow' ? '弓' : '将', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: c1.lead * 0.52 + Math.max(c1.war, c1.int) * 0.48 + 14, move: c1.motif === 'bow' ? 1 : 2, range: c1.motif === 'bow' ? 2 : 1, moved: false, acted: false }
+        : { id: 'a2', side: 'ally', name: '前锋',               type: 'inf',  typeLabel: '步', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: playerStats.lead * 0.6 + 24, move: 2, range: 1, moved: false, acted: false },
       c2
-        ? { id: 'a3', side: 'ally', name: c2.name.slice(0, 2), type: 'arch', typeLabel: '副', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: c2.lead * 0.5 + Math.max(c2.war, c2.int) * 0.48 + 14, move: 1, range: 2, acted: false }
-        : { id: 'a3', side: 'ally', name: '弓营',               type: 'arch', typeLabel: '弓', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: playerStats.lead * 0.5 + 22 + (playerSkills.archery || 0) * 6, move: 1, range: 2, acted: false },
+        ? { id: 'a3', side: 'ally', name: c2.name.slice(0, 2), type: 'arch', typeLabel: '副', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: c2.lead * 0.5 + Math.max(c2.war, c2.int) * 0.48 + 14, move: 1, range: 2, moved: false, acted: false }
+        : { id: 'a3', side: 'ally', name: '弓营',               type: 'arch', typeLabel: '弓', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: playerStats.lead * 0.5 + 22 + (playerSkills.archery || 0) * 6, move: 1, range: 2, moved: false, acted: false },
 
-      { id: 'e1', side: 'enemy', name: (enemyLeader ? enemyLeader.name : '守将').slice(0, 2), type: 'inf', typeLabel: '守', r: 0, c: 2, hp: Math.round(totalEnemy * 0.42), maxHp: Math.round(totalEnemy * 0.42), atk: eLead * 0.55 + eWar * 0.4, move: 1, range: 1, acted: false },
-      { id: 'e2', side: 'enemy', name: '骁骑',                 type: 'cav',  typeLabel: '骑', r: 1, c: 1, hp: Math.round(totalEnemy * 0.31), maxHp: Math.round(totalEnemy * 0.31), atk: eLead * 0.55 + 20, move: 2, range: 1, acted: false },
-      { id: 'e3', side: 'enemy', name: '弩手',                 type: 'arch', typeLabel: '弓', r: 1, c: 4, hp: Math.round(totalEnemy * 0.27), maxHp: Math.round(totalEnemy * 0.27), atk: eLead * 0.48 + 20, move: 1, range: 2, acted: false }
+      { id: 'e1', side: 'enemy', name: (enemyLeader ? enemyLeader.name : '守将').slice(0, 2), type: 'inf', typeLabel: '守', r: 0, c: 2, hp: Math.round(totalEnemy * 0.42), maxHp: Math.round(totalEnemy * 0.42), atk: eLead * 0.55 + eWar * 0.4, move: 1, range: 1, moved: false, acted: false },
+      { id: 'e2', side: 'enemy', name: '骁骑',                 type: 'cav',  typeLabel: '骑', r: 1, c: 1, hp: Math.round(totalEnemy * 0.31), maxHp: Math.round(totalEnemy * 0.31), atk: eLead * 0.55 + 20, move: 2, range: 1, moved: false, acted: false },
+      { id: 'e3', side: 'enemy', name: '弩手',                 type: 'arch', typeLabel: '弓', r: 1, c: 4, hp: Math.round(totalEnemy * 0.27), maxHp: Math.round(totalEnemy * 0.27), atk: eLead * 0.48 + 20, move: 1, range: 2, moved: false, acted: false }
     ];
 
     const battle = {
@@ -341,7 +349,7 @@ window.SGCombat = (() => {
     battle.getSelected = () => battle.units.find(u => u.id === battle.selectedId && u.hp > 0) || null;
 
     battle.getReachable = (u) => {
-      if (!u || u.acted || u.side !== 'ally') return [];
+      if (!u || u.acted || u.moved || u.side !== 'ally') return [];
       const cells = [];
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
@@ -402,8 +410,15 @@ window.SGCombat = (() => {
       const clicked = unitAt(r, c);
       const sel = battle.getSelected();
 
-      // 选中己方部队
+      // 选中己方部队（若再次点击已移动待攻击的当前部队，则原地待命结束行动）
       if (clicked && clicked.side === 'ally') {
+        if (sel && clicked.id === sel.id && sel.moved && !sel.acted) {
+          sel.acted = true;
+          battle.log = `【${sel.name}】原地待命。`;
+          SGAudio.click();
+          autoSelectNext();
+          return battle;
+        }
         battle.selectedId = clicked.id;
         SGAudio.click();
         return battle;
@@ -419,6 +434,7 @@ window.SGCombat = (() => {
           const back = dealDamage(clicked, sel, 0.55);
           counterMsg = `，遭反击损兵 ${back}`;
         }
+        sel.moved = true;
         sel.acted = true;
         battle.commandPts = clamp(battle.commandPts + 16, 0, 100);
         battle.log = `【${sel.name}】攻打敌军【${clicked.name}】，歼敌 ${dmg}${counterMsg}！`;
@@ -427,15 +443,15 @@ window.SGCombat = (() => {
         return battle;
       }
 
-      // 移动到空格
-      if (!clicked && dist(sel.r, sel.c, r, c) <= sel.move) {
+      // 移动到空格（每回合每支队伍仅限移动一次！）
+      if (!clicked && !sel.moved && dist(sel.r, sel.c, r, c) <= sel.move) {
         sel.r = r; sel.c = c;
-        // 如果移动后攻击范围内无敌军，结束该单位行动；若有敌军可继续立即点敌军攻击！
+        sel.moved = true;
         const canStillAtk = battle.getAttackable(sel).length > 0;
         if (!canStillAtk) sel.acted = true;
         battle.commandPts = clamp(battle.commandPts + 8, 0, 100);
         battle.log = canStillAtk
-          ? `【${sel.name}】推进到位！敌军已在射程内，请点击红框发起进攻！`
+          ? `【${sel.name}】推进到位！请点击红框发起进攻（或再点自身待命）！`
           : `【${sel.name}】进驻阵地。`;
         SGAudio.drum();
         if (!canStillAtk) autoSelectNext();
@@ -460,7 +476,7 @@ window.SGCombat = (() => {
       const allies = battle.units.filter(u => u.side === 'ally' && u.hp > 0);
 
       if (t.id === 'rally_drum') {
-        allies.forEach(a => { a.hp = clamp(a.hp + Math.round(a.maxHp * 0.2), 0, a.maxHp); a.acted = false; });
+        allies.forEach(a => { a.hp = clamp(a.hp + Math.round(a.maxHp * 0.2), 0, a.maxHp); a.acted = false; a.moved = false; });
         battle.log = `【战法·${t.name}】战鼓震天！全军重整旗鼓恢复兵力，并可再度行动！`;
         SGAudio.fanfare();
       } else if (t.id === 'white_cloak') {
@@ -470,7 +486,7 @@ window.SGCombat = (() => {
           e.hp = Math.max(0, e.hp - d);
           total += d;
         });
-        allies.forEach(a => { a.acted = false; });
+        allies.forEach(a => { a.acted = false; a.moved = false; });
         battle.log = `【战法·${t.name}】白衣奇兵暗渡突袭，敌军大乱折损 ${total} 兵马，我军全员乘胜再动！`;
         SGAudio.fanfare();
       } else if (t.id === 'fire_attack' || t.id === 'arrow_volley') {
@@ -483,7 +499,6 @@ window.SGCombat = (() => {
         battle.log = `【战法·${t.name}】烈焰箭雨席卷敌阵，敌全军共折损 ${total} 兵马！`;
         SGAudio.clash();
       } else {
-        // 单体高爆发铁骑突击最近敌军
         const lead = battle.getSelected() || allies[0];
         if (lead && enemies.length) {
           enemies.sort((a, b) => dist(lead.r, lead.c, a.r, a.c) - dist(lead.r, lead.c, b.r, b.c));
@@ -499,7 +514,6 @@ window.SGCombat = (() => {
 
     battle.endPlayerTurn = () => {
       if (battle.done) return battle;
-      // 敌军 AI 行动
       const enemies = battle.units.filter(u => u.side === 'enemy' && u.hp > 0);
       const notes = [];
       for (const e of enemies) {
@@ -508,7 +522,6 @@ window.SGCombat = (() => {
         allies.sort((a, b) => dist(e.r, e.c, a.r, a.c) - dist(e.r, e.c, b.r, b.c));
         const tgt = allies[0];
         if (dist(e.r, e.c, tgt.r, tgt.c) > e.range) {
-          // 朝最近己方移动
           let bestR = e.r, bestC = e.c, bestD = dist(e.r, e.c, tgt.r, tgt.c);
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
@@ -527,7 +540,7 @@ window.SGCombat = (() => {
       }
       battle.turn += 1;
       battle.commandPts = clamp(battle.commandPts + 15, 0, 100);
-      battle.units.forEach(u => { u.acted = false; });
+      battle.units.forEach(u => { u.acted = false; u.moved = false; });
       const firstAlly = battle.units.find(u => u.side === 'ally' && u.hp > 0);
       battle.selectedId = firstAlly ? firstAlly.id : null;
       if (!checkEnd()) {
@@ -544,7 +557,7 @@ window.SGCombat = (() => {
         if (!enemies.length) break;
         enemies.sort((x, y) => dist(a.r, a.c, x.r, x.c) - dist(a.r, a.c, y.r, y.c));
         const tgt = enemies[0];
-        if (dist(a.r, a.c, tgt.r, tgt.c) > a.range) {
+        if (!a.moved && dist(a.r, a.c, tgt.r, tgt.c) > a.range) {
           let bestR = a.r, bestC = a.c, bestD = dist(a.r, a.c, tgt.r, tgt.c);
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
@@ -555,6 +568,7 @@ window.SGCombat = (() => {
             }
           }
           a.r = bestR; a.c = bestC;
+          a.moved = true;
         }
         if (dist(a.r, a.c, tgt.r, tgt.c) <= a.range) {
           dealDamage(a, tgt, 1.0);

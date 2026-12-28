@@ -393,10 +393,11 @@ window.SGUI = (() => {
 
     if (p.mission) {
       const m = p.mission;
+      const mStatus = m.progress >= 100 ? '已达成 · 请回官府缴令' : `进度 ${m.progress}% · 余 ${m.daysLeft} 日`;
       parts.push(`
         <div class="mission-banner">
           <div class="mission-banner-text">
-            <div class="mission-banner-title">主命：${esc(m.name)}（进度 ${m.progress}% · 余 ${m.daysLeft} 日）</div>
+            <div class="mission-banner-title">主命：${esc(m.name)}（${mStatus}）</div>
             <div class="mission-banner-sub">${esc(m.desc)}</div>
           </div>
           <button class="btn btn-sm btn-primary" data-action="open-facility" data-fac="palace">
@@ -665,6 +666,7 @@ window.SGUI = (() => {
     let list = all;
     if (ui.heroFilter === 'local') list = all.filter(h => h.city === p.city);
     else if (ui.heroFilter === 'friends') list = all.filter(h => h.affinity >= 40).sort((a, b) => b.affinity - a.affinity);
+    else if (ui.heroFilter === 'romance') list = all.filter(h => h.romance).sort((a, b) => b.affinity - a.affinity);
     else if (ui.heroFilter === 'ronin') list = all.filter(h => !h.faction);
     else list = [...all].sort((a, b) => (b.cardCollected ? 1 : 0) - (a.cardCollected ? 1 : 0) || b.affinity - a.affinity);
 
@@ -680,8 +682,9 @@ window.SGUI = (() => {
           ${[
             ['local',   `本城 (${all.filter(h => h.city === p.city).length})`],
             ['friends', `故交 (${all.filter(h => h.affinity >= 40).length})`],
-            ['ronin',   `在野名士 (${all.filter(h => !h.faction).length})`],
-            ['all',     `全部名将 (${all.length})`]
+            ['romance', `红颜 (${all.filter(h => h.romance).length})`],
+            ['ronin',   `在野 (${all.filter(h => !h.faction).length})`],
+            ['all',     `全部 (${all.length})`]
           ].map(([k, lbl]) => `
             <button class="filter-tab ${ui.heroFilter === k ? 'active' : ''}" data-action="hero-filter" data-filter="${k}">${lbl}</button>
           `).join('')}
@@ -693,17 +696,23 @@ window.SGUI = (() => {
           const f = stateFaction(h.faction);
           const cityName = s.cities[h.city]?.name || '';
           const hearts = '♥'.repeat(Math.floor(h.affinity / 30)) + '♡'.repeat(3 - Math.floor(h.affinity / 30));
+          const isComp = (p.companions || []).includes(h.id);
+          const isSpouse = p.spouseId === h.id;
           return `
             <button class="hero-card" data-action="open-hero" data-id="${h.id}">
               ${renderPortrait(h.name, h.faction, h.motif, 46)}
               <div style="flex:1;min-width:0;text-align:left;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                   <strong class="serif" style="font-size:15px;">${esc(h.name)} <span style="font-size:12px;color:var(--ink-faint);font-weight:400;">字${esc(h.zi)}</span></strong>
-                  ${h.cardCollected ? `<span class="seal-stamp">印札</span>` : `<span class="hearts">${hearts}</span>`}
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    ${isComp ? `<span class="pill pill-jade" style="padding:1px 5px;font-size:11px;">副将</span>` : ''}
+                    ${isSpouse ? `<span class="pill pill-red" style="padding:1px 5px;font-size:11px;">伴侣</span>` : ''}
+                    ${h.cardCollected ? `<span class="seal-stamp">印札</span>` : `<span class="hearts">${hearts}</span>`}
+                  </div>
                 </div>
                 <div style="font-size:12px;color:var(--ink-soft);margin-top:2px;">
                   <span class="faction-dot" style="background:${f.color};"></span>
-                  ${esc(f.name)} · 居于【${esc(cityName)}】${h.sworn ? ' · 义兄弟' : ''}
+                  ${esc(f.name)} · 居于【${esc(cityName)}】${h.sworn ? ' · 义兄弟' : ''}${h.romance && !isSpouse ? ' · 红颜' : ''}
                 </div>
                 <div style="font-size:11px;color:var(--ink-faint);margin-top:3px;">
                   统${h.lead} 武${h.war} 智${h.int} 政${h.pol} 魅${h.charm} · 亲密 ${h.affinity}
@@ -866,7 +875,7 @@ window.SGUI = (() => {
         </div>
         ${p.treasures.length ? `
           <div style="display:flex;flex-direction:column;gap:7px;">
-            ${p.treasures.map((tid, idx) => {
+            ${Object.entries(p.treasures.reduce((acc, tid) => { acc[tid] = (acc[tid] || 0) + 1; return acc; }, {})).map(([tid, count]) => {
               const tr = SGData.TREASURES.find(x => x.id === tid);
               if (!tr) return '';
               const eq = p.equipped[tr.type] === tr.id;
@@ -874,7 +883,7 @@ window.SGUI = (() => {
               return `
                 <div class="trade-row">
                   <div>
-                    <strong>${tr.name}</strong> <span class="pill">${tr.grade}品</span> ${eq ? `<span class="pill pill-jade">已装备</span>` : ''}
+                    <strong>${tr.name}</strong>${count > 1 ? ` <span class="pill pill-gold">×${count}</span>` : ''} <span class="pill">${tr.grade}品</span> ${eq ? `<span class="pill pill-jade">已装备</span>` : ''}
                     <div style="font-size:12px;color:var(--ink-faint);">${tr.desc}</div>
                   </div>
                   ${canEq ? `<button class="btn btn-sm ${eq ? '' : 'btn-gold'}" data-action="equip" data-id="${tr.id}">${eq ? '卸下' : '装备'}</button>` : `<span class="pill">赠礼佳品</span>`}
@@ -1127,9 +1136,7 @@ window.SGUI = (() => {
         ${sub === 'goods' ? `
           <div class="card" style="padding:8px 12px;">
             ${SGData.GOODS.filter(g => city.specialty.includes(g.id) || city.hotBuy.includes(g.id) || p.cargo[g.id]).map(g => {
-              const buyP = Math.round(city.prices[g.id] * (hasShop ? 0.9 : 1.0));
-              const commBonus = 1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0);
-              const sellP = Math.round(city.prices[g.id] * commBonus);
+              const { buyPrice: buyP, sellPrice: sellP } = SGEngine.getGoodPrices(city.id, g.id);
               const stock = city.stock[g.id] || 0;
               const held = p.cargo[g.id];
               const isSpec = city.specialty.includes(g.id);
@@ -1668,14 +1675,18 @@ window.SGUI = (() => {
       `;
     }
 
+    const isCombatLock = ['duel', 'debate', 'battle'].includes(m.type) && !m.combat?.done;
+    const isChoiceLock = ['event', 'story_event'].includes(m.type);
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
         <div class="modal-sheet">
           <div class="modal-header">
             <h2>${esc(title)}</h2>
-            ${['duel', 'debate', 'battle', 'event', 'story_event'].includes(m.type) && !m.combat?.done
-              ? `<span style="font-size:12px;color:#d6c5a7;">抉择中</span>`
-              : `<button class="modal-close" data-action="close-modal" aria-label="关闭">×</button>`}
+            ${isCombatLock
+              ? `<span style="font-size:12px;color:#d6c5a7;">交锋中</span>`
+              : isChoiceLock
+                ? `<span style="font-size:12px;color:#d6c5a7;">抉择中</span>`
+                : `<button class="modal-close" data-action="close-modal" aria-label="关闭">×</button>`}
           </div>
           <div class="modal-body">${body}</div>
         </div>
@@ -1686,12 +1697,23 @@ window.SGUI = (() => {
   /* ========================================================================
      9. 主渲染入口 & 动画驱动
      ======================================================================== */
+  let lastRenderTab = null;
+  let lastRenderModalType = null;
+
   function render() {
     const s = SGEngine.getState();
     if (!s) {
+      lastRenderTab = null;
+      lastRenderModalType = null;
       renderTitleScreen();
       return;
     }
+
+    // 保留同页与同弹窗滚动位置，避免手机点按操作时滚回顶部
+    const prevStageScroll = app.querySelector('.stage-scroll')?.scrollTop || 0;
+    const prevModalScroll = app.querySelector('.modal-body')?.scrollTop || 0;
+    const prevSidebarScroll = app.querySelector('.desktop-sidebar')?.scrollTop || 0;
+    const curModalType = ui.modal ? ui.modal.type : null;
 
     let stageHtml = '';
     if (ui.tab === 'town') stageHtml = renderTownView(s);
@@ -1729,6 +1751,19 @@ window.SGUI = (() => {
       </div>
       ${renderModal(s)}
     `;
+
+    if (lastRenderTab === ui.tab) {
+      const stEl = app.querySelector('.stage-scroll');
+      if (stEl) stEl.scrollTop = prevStageScroll;
+    }
+    const sbEl = app.querySelector('.desktop-sidebar');
+    if (sbEl) sbEl.scrollTop = prevSidebarScroll;
+    if (curModalType && lastRenderModalType === curModalType) {
+      const mbEl = app.querySelector('.modal-body');
+      if (mbEl) mbEl.scrollTop = prevModalScroll;
+    }
+    lastRenderTab = ui.tab;
+    lastRenderModalType = curModalType;
 
     if (ui.modal && ui.modal.type === 'timing' && !ui.modal.done) {
       startTimingLoop();

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <!-- 三国立志传 · 风云录 V2.0 Standalone Mobile Edition -->
+  <!-- 三国立志传 · 风云录 V2.0.1 Audited Mobile Edition -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="description" content="三国立志传·风云录 V2.0 — 仿太阁立志传架构的个人视角三国养成策略RPG，适配手机单手操作。" />
@@ -2435,6 +2435,11 @@ window.SGEngine = (() => {
     });
 
     const factions = deepClone(SGData.FACTIONS);
+    if (scenarioId === 'sc_200' || scenarioId === 'sc_208') {
+      factions.lu.name = '西凉马氏';
+      factions.lu.short = '马';
+      factions.lu.leaderId = 'machao';
+    }
     return { sc, cities, heroes, factions };
   }
 
@@ -2846,7 +2851,8 @@ window.SGEngine = (() => {
         else {
           p.gold -= 200;
           const prev = p.cargo.armor || { qty: 0, avgCost: 0 };
-          p.cargo.armor = { qty: prev.qty + 4, avgCost: 50 };
+          const nextQty = prev.qty + 4;
+          p.cargo.armor = { qty: nextQty, avgCost: Math.round((prev.qty * prev.avgCost + 200) / nextQty) };
           msg = '趁乱仅以 200 贯吃下 4 副【精铁札甲】，速去热销城池暴利转卖吧！';
           SGAudio.coin();
         }
@@ -3090,15 +3096,19 @@ window.SGEngine = (() => {
   // 年度盛会（4月春季英雄演武大会 / 10月秋季名士清谈大会）
   function getActiveTournament() {
     if (!state) return null;
+    const pName = state.player.name;
     if (state.month === 4 && state.tournamentDoneYear.duel !== state.year) {
+      const duelFinal = pName === '赵云'
+        ? { name: '吕布', war: 95, skill: 4, tech: 'musou_dance' }
+        : { name: '赵云', war: 93, skill: 4, tech: 'snake_spear' };
       return {
         type: 'duel',
         name: `${state.year}年 · 春季英雄演武大会`,
         desc: '三连战淘汰赛！连克三员虎将即可荣膺【天下武魁】，赢取 800 贯、120 名望与 4-5 品神兵！',
         rounds: [
-          { name: '颜良', war: 82, skill: 3, tech: 'azure_slash' },
-          { name: '太史慈', war: 88, skill: 3, tech: 'tyrant_strike' },
-          { name: '赵云（或吕布）', war: 94, skill: 4, tech: 'snake_spear' }
+          { name: pName === '颜良' ? '文丑' : '颜良', war: 82, skill: 3, tech: 'azure_slash' },
+          { name: pName === '太史慈' ? '甘宁' : '太史慈', war: 88, skill: 3, tech: 'tyrant_strike' },
+          duelFinal
         ]
       };
     }
@@ -3108,9 +3118,9 @@ window.SGEngine = (() => {
         name: `${state.year}年 · 秋季名士清谈大会`,
         desc: '三连战舌战盛会！连破三代名儒即可荣膺【九州名辩】，赢取 800 贯、120 名望与绝世典籍！',
         rounds: [
-          { name: '鲁肃', int: 82, skill: 3 },
-          { name: '荀彧', int: 88, skill: 3 },
-          { name: '诸葛亮', int: 95, skill: 4 }
+          { name: pName === '鲁肃' ? '陈宫' : '鲁肃', int: 82, skill: 3 },
+          { name: pName === '荀彧' ? '庞统' : '荀彧', int: 88, skill: 3 },
+          { name: pName === '诸葛亮' ? '司马懿' : '诸葛亮', int: 95, skill: 4 }
         ]
       };
     }
@@ -3178,9 +3188,9 @@ window.SGEngine = (() => {
       state.day += 1;
       state.totalDays += 1;
 
-      if (state.player.mission) {
-        state.player.mission.daysLeft -= 1;
-        if (state.player.mission.daysLeft <= 0 && state.player.mission.progress < 100) {
+      if (state.player.mission && state.player.mission.progress < 100) {
+        state.player.mission.daysLeft = Math.max(0, state.player.mission.daysLeft - 1);
+        if (state.player.mission.daysLeft <= 0) {
           const m = state.player.mission;
           state.player.merit = Math.max(0, state.player.merit - 35);
           addLog(`主命【${m.name}】逾期未成，受主公斥责，功勋-35。`, true);
@@ -3270,15 +3280,28 @@ window.SGEngine = (() => {
     // AI 诸侯动态攻伐
     if (Math.random() < 0.56) simulateAIFactionWar(notices);
 
-    // 在野名士游历（不含随行副将与配偶）
+    // 在野名士游历（不含随行副将、配偶及当前登用任务目标）
     if (Math.random() < 0.45) {
-      const ronins = Object.values(state.heroes).filter(h => !h.faction && !p.companions.includes(h.id) && p.spouseId !== h.id);
+      const targetHero = p.mission?.targetHero;
+      const ronins = Object.values(state.heroes).filter(h => !h.faction && !p.companions.includes(h.id) && p.spouseId !== h.id && h.id !== targetHero);
       if (ronins.length) {
         const wanderer = pick(ronins);
         const nb = getNeighbors(wanderer.city);
         if (nb.length) wanderer.city = pick(nb).id;
       }
     }
+  }
+
+  function assignCityGovernor(city, factionId) {
+    if (factionId === 'player') return 'player';
+    const localFacHero = Object.values(state.heroes).find(h => h.faction === factionId && h.city === city.id);
+    if (localFacHero) return localFacHero.id;
+    const anyFacHero = Object.values(state.heroes).find(h => h.faction === factionId);
+    if (anyFacHero) {
+      anyFacHero.city = city.id;
+      return anyFacHero.id;
+    }
+    return state.factions[factionId]?.leaderId || null;
   }
 
   function simulateAIFactionWar(notices) {
@@ -3305,6 +3328,7 @@ window.SGEngine = (() => {
     if (atkPower > defPower * 1.08) {
       const oldFaction = defCity.faction;
       defCity.faction = atkCity.faction;
+      defCity.governor = assignCityGovernor(defCity, atkCity.faction);
       const transfer = Math.round(atkCity.troops * 0.42);
       atkCity.troops = Math.max(3000, atkCity.troops - transfer - rand(600, 1400));
       defCity.troops = Math.max(3200, transfer);
@@ -3479,11 +3503,21 @@ window.SGEngine = (() => {
     return { ok: true, days: route.days, notices, event };
   }
 
+  function getGoodPrices(cityId, goodId) {
+    const p = state.player;
+    const city = state.cities[cityId];
+    const base = city.prices[goodId];
+    const hasShop = (p.shops || []).includes(city.id);
+    const compCommBonus = (p.companions || []).some(cid => (state.heroes[cid]?.skills?.commerce || 0) >= 3) ? 0.06 : 0;
+    const buyPrice = Math.round(base * (hasShop ? 0.9 : 1.0));
+    const sellPrice = Math.round(base * (1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0) + compCommBonus));
+    return { buyPrice, sellPrice };
+  }
+
   function buyGood(goodId, qty) {
     const p = state.player;
     const city = state.cities[p.city];
-    const hasShop = p.shops.includes(city.id);
-    const price = Math.round(city.prices[goodId] * (hasShop ? 0.9 : 1.0));
+    const { buyPrice: price } = getGoodPrices(city.id, goodId);
     const avail = city.stock[goodId] || 0;
     const capLeft = getMaxCargo() - getUsedCargo();
     const realQty = Math.min(qty, avail, capLeft, Math.floor(p.gold / price));
@@ -3506,10 +3540,7 @@ window.SGEngine = (() => {
     const item = p.cargo[goodId];
     if (!item || item.qty <= 0) return { ok: false, msg: '行囊中并无此货。' };
     const realQty = Math.min(qty, item.qty);
-    const hasShop = p.shops.includes(city.id);
-    const compCommBonus = p.companions.some(cid => (state.heroes[cid]?.skills?.commerce || 0) >= 3) ? 0.06 : 0;
-    const commBonus = 1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0) + compCommBonus;
-    const sellPrice = Math.round(city.prices[goodId] * commBonus);
+    const { sellPrice } = getGoodPrices(city.id, goodId);
     const revenue = sellPrice * realQty;
     const profit = (sellPrice - item.avgCost) * realQty;
 
@@ -3727,8 +3758,8 @@ window.SGEngine = (() => {
       const trIdx = p.treasures.indexOf(payload);
       if (trIdx === -1) return { ok: false, msg: '行囊中无此珍宝' };
       const tr = SGData.TREASURES.find(x => x.id === payload);
-      if (p.equipped[tr.type] === tr.id) p.equipped[tr.type] = null;
       p.treasures.splice(trIdx, 1);
+      if (p.equipped[tr.type] === tr.id && !p.treasures.includes(tr.id)) p.equipped[tr.type] = null;
 
       const pers = SGData.PERSONALITIES[h.pers];
       const liked = (pers && pers.likes.includes(tr.type)) || (h.romance && tr.id === 'tr_phoenix_pin');
@@ -3897,6 +3928,7 @@ window.SGEngine = (() => {
     const oldFac = city.faction;
     const winFac = p.faction || 'player';
     city.faction = winFac;
+    city.governor = (winFac === 'player' || p.rank >= 6) ? 'player' : assignCityGovernor(city, winFac);
     city.troops = Math.max(4500, Math.round(p.troops * 0.85 + 2500));
     city.def = Math.max(50, city.def - 10);
     p.battleWins += 1; p.merit += 260; p.fame += 80; p.gold += 450;
@@ -4003,6 +4035,7 @@ window.SGEngine = (() => {
     gainSkillXp,
     checkCareerPromotion,
     travelTo,
+    getGoodPrices,
     buyGood,
     sellGood,
     buyTreasure,
@@ -4053,7 +4086,7 @@ window.SGCombat = (() => {
       done: false,
       winner: null,
       player: { name: playerName, war: playerWar, skill: playerSkill, hp: pMaxHp, maxHp: pMaxHp, spirit: 30, techs: playerTechs.filter(id => SGData.TECHNIQUES[id]?.mode === 'duel') },
-      enemy:  { name: enemyName,  war: enemyWar,  skill: enemySkill,  hp: eMaxHp, maxHp: eMaxHp, spirit: 25, tech: enemyTech },
+      enemy:  { name: enemyName,  war: enemyWar,  skill: enemySkill,  hp: eMaxHp, maxHp: eMaxHp, spirit: 25, tech: (enemyTech && SGData.TECHNIQUES[enemyTech]?.mode === 'duel') ? enemyTech : null },
       enemyIntent: 'heavy',
       intentHint: '',
       log: `战鼓擂响！${playerName}与${enemyName}策马出阵，一决雌雄！`,
@@ -4077,12 +4110,13 @@ window.SGCombat = (() => {
       // 玩家武艺越高，洞察破绽越准
       const accurate = Math.random() < (0.52 + duel.player.skill * 0.1);
       const shown = accurate ? duel.enemyIntent : moves[rand(0, 2)];
+      const eTechName = duel.enemy.tech ? SGData.TECHNIQUES[duel.enemy.tech]?.name : '绝世奥义';
       const hints = {
         heavy: `${duel.enemy.name}沉肩提刃，似欲施展刚猛重击！`,
         quick: `${duel.enemy.name}脚步微错，似要抢攻快斩！`,
         guard: `${duel.enemy.name}横兵守门，严阵架招以待！`,
         focus: `${duel.enemy.name}深吸一口气，正在暗聚斗志！`,
-        ult:   `${duel.enemy.name}杀气暴涨，蓄势欲发绝世奥义！`
+        ult:   `${duel.enemy.name}杀气暴涨，蓄势欲发【${eTechName}】！`
       };
       duel.intentHint = hints[shown] || '';
     }
@@ -4099,6 +4133,7 @@ window.SGCombat = (() => {
 
       const baseP = Math.round(16 + p.war * 0.24 + p.skill * 3 + rand(-2, 4));
       const baseE = Math.round(15 + e.war * 0.23 + e.skill * 2.5 + rand(-2, 4));
+      const eTechName = e.tech ? SGData.TECHNIQUES[e.tech]?.name : '绝技';
 
       // 奥义施放
       if (action === 'ult' && techId) {
@@ -4116,9 +4151,10 @@ window.SGCombat = (() => {
           e.spirit = Math.max(0, e.spirit - 25);
           lines.push(`敌方心神剧震，斗志大挫！`);
         }
-        if (eAct === 'heavy' || eAct === 'quick') {
-          eDmg = Math.round(baseE * 0.65);
-          lines.push(`${e.name}仓促反击，造成 ${eDmg} 点伤害。`);
+        if (eAct === 'heavy' || eAct === 'quick' || eAct === 'ult') {
+          if (eAct === 'ult') e.spirit = Math.max(0, e.spirit - 40);
+          eDmg = Math.round(baseE * (eAct === 'ult' ? 1.15 : 0.65));
+          lines.push(`${e.name}${eAct === 'ult' ? `反祭【${eTechName}】` : '仓促反击'}，造成 ${eDmg} 点伤害。`);
         }
         SGAudio.clash();
       } else if (action === 'focus') {
@@ -4129,7 +4165,7 @@ window.SGCombat = (() => {
         if (eAct === 'heavy' || eAct === 'quick' || eAct === 'ult') {
           eDmg = Math.round(baseE * (eAct === 'ult' ? 1.55 : 1.05));
           if (eAct === 'ult') e.spirit = Math.max(0, e.spirit - 40);
-          lines.push(`${e.name}趁隙进逼，击中你 ${eDmg} 点！`);
+          lines.push(`${e.name}${eAct === 'ult' ? `趁隙施展【${eTechName}】` : '趁隙进逼'}，击中你 ${eDmg} 点！`);
         } else {
           e.spirit = clamp(e.spirit + 22, 0, 100);
           lines.push(`${e.name}亦按兵不动，双方剑拔弩张。`);
@@ -4145,7 +4181,7 @@ window.SGCombat = (() => {
           const mult = action === 'guard' ? 0.85 : 1.5;
           eDmg = Math.round(baseE * mult);
           pDmg = action === 'guard' ? Math.round(baseP * 0.45) : Math.round(baseP * 0.75);
-          lines.push(`${e.name}祭出绝技猛攻！你以${names[action]}迎击，互损气血（敌-${pDmg}，我-${eDmg}）。`);
+          lines.push(`${e.name}祭出【${eTechName}】猛攻！你以${names[action]}迎击，互损气血（敌-${pDmg}，我-${eDmg}）。`);
         } else if (eAct === 'focus') {
           e.spirit = clamp(e.spirit + 22, 0, 100);
           pDmg = action === 'guard' ? 0 : Math.round(baseP * 1.15);
@@ -4256,6 +4292,11 @@ window.SGCombat = (() => {
           p.hp = clamp(p.hp + heal, 0, p.maxHp);
           pDmg = Math.round(baseP * 0.95);
           debate.log = `【${t.name}】你从容不迫，心神大定（论势+${heal}），顺势反诘令敌折损 ${pDmg}！`;
+        } else if (t.id === 'ghost_stratagem') {
+          pDmg = Math.round(baseP * t.power);
+          eDmg = Math.round(baseE * 0.25);
+          p.spirit = clamp(p.spirit + 15, 0, 100);
+          debate.log = `【${t.name}】连环奇谋环环相扣！重挫${e.name} ${pDmg} 点论势，且回涌才气+15！`;
         } else {
           pDmg = Math.round(baseP * t.power);
           eDmg = Math.round(baseE * 0.3);
@@ -4338,17 +4379,17 @@ window.SGCombat = (() => {
     const c2 = companions[1] || null;
 
     const units = [
-      { id: 'a1', side: 'ally',  name: playerName.slice(0, 2), type: 'cav',  typeLabel: '骑', r: 4, c: 3, hp: Math.round(totalAlly * 0.42), maxHp: Math.round(totalAlly * 0.42), atk: playerStats.lead * 0.55 + playerStats.war * 0.45 + (playerSkills.cavalry || 0) * 5, move: 2, range: 1, acted: false },
+      { id: 'a1', side: 'ally',  name: playerName.slice(0, 2), type: 'cav',  typeLabel: '骑', r: 4, c: 3, hp: Math.round(totalAlly * 0.42), maxHp: Math.round(totalAlly * 0.42), atk: playerStats.lead * 0.55 + playerStats.war * 0.45 + (playerSkills.cavalry || 0) * 5, move: 2, range: 1, moved: false, acted: false },
       c1
-        ? { id: 'a2', side: 'ally', name: c1.name.slice(0, 2), type: c1.motif === 'bow' ? 'arch' : 'cav', typeLabel: c1.motif === 'bow' ? '弓' : '将', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: c1.lead * 0.52 + Math.max(c1.war, c1.int) * 0.48 + 14, move: c1.motif === 'bow' ? 1 : 2, range: c1.motif === 'bow' ? 2 : 1, acted: false }
-        : { id: 'a2', side: 'ally', name: '前锋',               type: 'inf',  typeLabel: '步', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: playerStats.lead * 0.6 + 24, move: 2, range: 1, acted: false },
+        ? { id: 'a2', side: 'ally', name: c1.name.slice(0, 2), type: c1.motif === 'bow' ? 'arch' : 'cav', typeLabel: c1.motif === 'bow' ? '弓' : '将', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: c1.lead * 0.52 + Math.max(c1.war, c1.int) * 0.48 + 14, move: c1.motif === 'bow' ? 1 : 2, range: c1.motif === 'bow' ? 2 : 1, moved: false, acted: false }
+        : { id: 'a2', side: 'ally', name: '前锋',               type: 'inf',  typeLabel: '步', r: 4, c: 1, hp: Math.round(totalAlly * 0.31), maxHp: Math.round(totalAlly * 0.31), atk: playerStats.lead * 0.6 + 24, move: 2, range: 1, moved: false, acted: false },
       c2
-        ? { id: 'a3', side: 'ally', name: c2.name.slice(0, 2), type: 'arch', typeLabel: '副', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: c2.lead * 0.5 + Math.max(c2.war, c2.int) * 0.48 + 14, move: 1, range: 2, acted: false }
-        : { id: 'a3', side: 'ally', name: '弓营',               type: 'arch', typeLabel: '弓', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: playerStats.lead * 0.5 + 22 + (playerSkills.archery || 0) * 6, move: 1, range: 2, acted: false },
+        ? { id: 'a3', side: 'ally', name: c2.name.slice(0, 2), type: 'arch', typeLabel: '副', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: c2.lead * 0.5 + Math.max(c2.war, c2.int) * 0.48 + 14, move: 1, range: 2, moved: false, acted: false }
+        : { id: 'a3', side: 'ally', name: '弓营',               type: 'arch', typeLabel: '弓', r: 4, c: 4, hp: Math.round(totalAlly * 0.27), maxHp: Math.round(totalAlly * 0.27), atk: playerStats.lead * 0.5 + 22 + (playerSkills.archery || 0) * 6, move: 1, range: 2, moved: false, acted: false },
 
-      { id: 'e1', side: 'enemy', name: (enemyLeader ? enemyLeader.name : '守将').slice(0, 2), type: 'inf', typeLabel: '守', r: 0, c: 2, hp: Math.round(totalEnemy * 0.42), maxHp: Math.round(totalEnemy * 0.42), atk: eLead * 0.55 + eWar * 0.4, move: 1, range: 1, acted: false },
-      { id: 'e2', side: 'enemy', name: '骁骑',                 type: 'cav',  typeLabel: '骑', r: 1, c: 1, hp: Math.round(totalEnemy * 0.31), maxHp: Math.round(totalEnemy * 0.31), atk: eLead * 0.55 + 20, move: 2, range: 1, acted: false },
-      { id: 'e3', side: 'enemy', name: '弩手',                 type: 'arch', typeLabel: '弓', r: 1, c: 4, hp: Math.round(totalEnemy * 0.27), maxHp: Math.round(totalEnemy * 0.27), atk: eLead * 0.48 + 20, move: 1, range: 2, acted: false }
+      { id: 'e1', side: 'enemy', name: (enemyLeader ? enemyLeader.name : '守将').slice(0, 2), type: 'inf', typeLabel: '守', r: 0, c: 2, hp: Math.round(totalEnemy * 0.42), maxHp: Math.round(totalEnemy * 0.42), atk: eLead * 0.55 + eWar * 0.4, move: 1, range: 1, moved: false, acted: false },
+      { id: 'e2', side: 'enemy', name: '骁骑',                 type: 'cav',  typeLabel: '骑', r: 1, c: 1, hp: Math.round(totalEnemy * 0.31), maxHp: Math.round(totalEnemy * 0.31), atk: eLead * 0.55 + 20, move: 2, range: 1, moved: false, acted: false },
+      { id: 'e3', side: 'enemy', name: '弩手',                 type: 'arch', typeLabel: '弓', r: 1, c: 4, hp: Math.round(totalEnemy * 0.27), maxHp: Math.round(totalEnemy * 0.27), atk: eLead * 0.48 + 20, move: 1, range: 2, moved: false, acted: false }
     ];
 
     const battle = {
@@ -4374,7 +4415,7 @@ window.SGCombat = (() => {
     battle.getSelected = () => battle.units.find(u => u.id === battle.selectedId && u.hp > 0) || null;
 
     battle.getReachable = (u) => {
-      if (!u || u.acted || u.side !== 'ally') return [];
+      if (!u || u.acted || u.moved || u.side !== 'ally') return [];
       const cells = [];
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
@@ -4435,8 +4476,15 @@ window.SGCombat = (() => {
       const clicked = unitAt(r, c);
       const sel = battle.getSelected();
 
-      // 选中己方部队
+      // 选中己方部队（若再次点击已移动待攻击的当前部队，则原地待命结束行动）
       if (clicked && clicked.side === 'ally') {
+        if (sel && clicked.id === sel.id && sel.moved && !sel.acted) {
+          sel.acted = true;
+          battle.log = `【${sel.name}】原地待命。`;
+          SGAudio.click();
+          autoSelectNext();
+          return battle;
+        }
         battle.selectedId = clicked.id;
         SGAudio.click();
         return battle;
@@ -4452,6 +4500,7 @@ window.SGCombat = (() => {
           const back = dealDamage(clicked, sel, 0.55);
           counterMsg = `，遭反击损兵 ${back}`;
         }
+        sel.moved = true;
         sel.acted = true;
         battle.commandPts = clamp(battle.commandPts + 16, 0, 100);
         battle.log = `【${sel.name}】攻打敌军【${clicked.name}】，歼敌 ${dmg}${counterMsg}！`;
@@ -4460,15 +4509,15 @@ window.SGCombat = (() => {
         return battle;
       }
 
-      // 移动到空格
-      if (!clicked && dist(sel.r, sel.c, r, c) <= sel.move) {
+      // 移动到空格（每回合每支队伍仅限移动一次！）
+      if (!clicked && !sel.moved && dist(sel.r, sel.c, r, c) <= sel.move) {
         sel.r = r; sel.c = c;
-        // 如果移动后攻击范围内无敌军，结束该单位行动；若有敌军可继续立即点敌军攻击！
+        sel.moved = true;
         const canStillAtk = battle.getAttackable(sel).length > 0;
         if (!canStillAtk) sel.acted = true;
         battle.commandPts = clamp(battle.commandPts + 8, 0, 100);
         battle.log = canStillAtk
-          ? `【${sel.name}】推进到位！敌军已在射程内，请点击红框发起进攻！`
+          ? `【${sel.name}】推进到位！请点击红框发起进攻（或再点自身待命）！`
           : `【${sel.name}】进驻阵地。`;
         SGAudio.drum();
         if (!canStillAtk) autoSelectNext();
@@ -4493,7 +4542,7 @@ window.SGCombat = (() => {
       const allies = battle.units.filter(u => u.side === 'ally' && u.hp > 0);
 
       if (t.id === 'rally_drum') {
-        allies.forEach(a => { a.hp = clamp(a.hp + Math.round(a.maxHp * 0.2), 0, a.maxHp); a.acted = false; });
+        allies.forEach(a => { a.hp = clamp(a.hp + Math.round(a.maxHp * 0.2), 0, a.maxHp); a.acted = false; a.moved = false; });
         battle.log = `【战法·${t.name}】战鼓震天！全军重整旗鼓恢复兵力，并可再度行动！`;
         SGAudio.fanfare();
       } else if (t.id === 'white_cloak') {
@@ -4503,7 +4552,7 @@ window.SGCombat = (() => {
           e.hp = Math.max(0, e.hp - d);
           total += d;
         });
-        allies.forEach(a => { a.acted = false; });
+        allies.forEach(a => { a.acted = false; a.moved = false; });
         battle.log = `【战法·${t.name}】白衣奇兵暗渡突袭，敌军大乱折损 ${total} 兵马，我军全员乘胜再动！`;
         SGAudio.fanfare();
       } else if (t.id === 'fire_attack' || t.id === 'arrow_volley') {
@@ -4516,7 +4565,6 @@ window.SGCombat = (() => {
         battle.log = `【战法·${t.name}】烈焰箭雨席卷敌阵，敌全军共折损 ${total} 兵马！`;
         SGAudio.clash();
       } else {
-        // 单体高爆发铁骑突击最近敌军
         const lead = battle.getSelected() || allies[0];
         if (lead && enemies.length) {
           enemies.sort((a, b) => dist(lead.r, lead.c, a.r, a.c) - dist(lead.r, lead.c, b.r, b.c));
@@ -4532,7 +4580,6 @@ window.SGCombat = (() => {
 
     battle.endPlayerTurn = () => {
       if (battle.done) return battle;
-      // 敌军 AI 行动
       const enemies = battle.units.filter(u => u.side === 'enemy' && u.hp > 0);
       const notes = [];
       for (const e of enemies) {
@@ -4541,7 +4588,6 @@ window.SGCombat = (() => {
         allies.sort((a, b) => dist(e.r, e.c, a.r, a.c) - dist(e.r, e.c, b.r, b.c));
         const tgt = allies[0];
         if (dist(e.r, e.c, tgt.r, tgt.c) > e.range) {
-          // 朝最近己方移动
           let bestR = e.r, bestC = e.c, bestD = dist(e.r, e.c, tgt.r, tgt.c);
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
@@ -4560,7 +4606,7 @@ window.SGCombat = (() => {
       }
       battle.turn += 1;
       battle.commandPts = clamp(battle.commandPts + 15, 0, 100);
-      battle.units.forEach(u => { u.acted = false; });
+      battle.units.forEach(u => { u.acted = false; u.moved = false; });
       const firstAlly = battle.units.find(u => u.side === 'ally' && u.hp > 0);
       battle.selectedId = firstAlly ? firstAlly.id : null;
       if (!checkEnd()) {
@@ -4577,7 +4623,7 @@ window.SGCombat = (() => {
         if (!enemies.length) break;
         enemies.sort((x, y) => dist(a.r, a.c, x.r, x.c) - dist(a.r, a.c, y.r, y.c));
         const tgt = enemies[0];
-        if (dist(a.r, a.c, tgt.r, tgt.c) > a.range) {
+        if (!a.moved && dist(a.r, a.c, tgt.r, tgt.c) > a.range) {
           let bestR = a.r, bestC = a.c, bestD = dist(a.r, a.c, tgt.r, tgt.c);
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
@@ -4588,6 +4634,7 @@ window.SGCombat = (() => {
             }
           }
           a.r = bestR; a.c = bestC;
+          a.moved = true;
         }
         if (dist(a.r, a.c, tgt.r, tgt.c) <= a.range) {
           dealDamage(a, tgt, 1.0);
@@ -5004,10 +5051,11 @@ window.SGUI = (() => {
 
     if (p.mission) {
       const m = p.mission;
+      const mStatus = m.progress >= 100 ? '已达成 · 请回官府缴令' : `进度 ${m.progress}% · 余 ${m.daysLeft} 日`;
       parts.push(`
         <div class="mission-banner">
           <div class="mission-banner-text">
-            <div class="mission-banner-title">主命：${esc(m.name)}（进度 ${m.progress}% · 余 ${m.daysLeft} 日）</div>
+            <div class="mission-banner-title">主命：${esc(m.name)}（${mStatus}）</div>
             <div class="mission-banner-sub">${esc(m.desc)}</div>
           </div>
           <button class="btn btn-sm btn-primary" data-action="open-facility" data-fac="palace">
@@ -5276,6 +5324,7 @@ window.SGUI = (() => {
     let list = all;
     if (ui.heroFilter === 'local') list = all.filter(h => h.city === p.city);
     else if (ui.heroFilter === 'friends') list = all.filter(h => h.affinity >= 40).sort((a, b) => b.affinity - a.affinity);
+    else if (ui.heroFilter === 'romance') list = all.filter(h => h.romance).sort((a, b) => b.affinity - a.affinity);
     else if (ui.heroFilter === 'ronin') list = all.filter(h => !h.faction);
     else list = [...all].sort((a, b) => (b.cardCollected ? 1 : 0) - (a.cardCollected ? 1 : 0) || b.affinity - a.affinity);
 
@@ -5291,8 +5340,9 @@ window.SGUI = (() => {
           ${[
             ['local',   `本城 (${all.filter(h => h.city === p.city).length})`],
             ['friends', `故交 (${all.filter(h => h.affinity >= 40).length})`],
-            ['ronin',   `在野名士 (${all.filter(h => !h.faction).length})`],
-            ['all',     `全部名将 (${all.length})`]
+            ['romance', `红颜 (${all.filter(h => h.romance).length})`],
+            ['ronin',   `在野 (${all.filter(h => !h.faction).length})`],
+            ['all',     `全部 (${all.length})`]
           ].map(([k, lbl]) => `
             <button class="filter-tab ${ui.heroFilter === k ? 'active' : ''}" data-action="hero-filter" data-filter="${k}">${lbl}</button>
           `).join('')}
@@ -5304,17 +5354,23 @@ window.SGUI = (() => {
           const f = stateFaction(h.faction);
           const cityName = s.cities[h.city]?.name || '';
           const hearts = '♥'.repeat(Math.floor(h.affinity / 30)) + '♡'.repeat(3 - Math.floor(h.affinity / 30));
+          const isComp = (p.companions || []).includes(h.id);
+          const isSpouse = p.spouseId === h.id;
           return `
             <button class="hero-card" data-action="open-hero" data-id="${h.id}">
               ${renderPortrait(h.name, h.faction, h.motif, 46)}
               <div style="flex:1;min-width:0;text-align:left;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                   <strong class="serif" style="font-size:15px;">${esc(h.name)} <span style="font-size:12px;color:var(--ink-faint);font-weight:400;">字${esc(h.zi)}</span></strong>
-                  ${h.cardCollected ? `<span class="seal-stamp">印札</span>` : `<span class="hearts">${hearts}</span>`}
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    ${isComp ? `<span class="pill pill-jade" style="padding:1px 5px;font-size:11px;">副将</span>` : ''}
+                    ${isSpouse ? `<span class="pill pill-red" style="padding:1px 5px;font-size:11px;">伴侣</span>` : ''}
+                    ${h.cardCollected ? `<span class="seal-stamp">印札</span>` : `<span class="hearts">${hearts}</span>`}
+                  </div>
                 </div>
                 <div style="font-size:12px;color:var(--ink-soft);margin-top:2px;">
                   <span class="faction-dot" style="background:${f.color};"></span>
-                  ${esc(f.name)} · 居于【${esc(cityName)}】${h.sworn ? ' · 义兄弟' : ''}
+                  ${esc(f.name)} · 居于【${esc(cityName)}】${h.sworn ? ' · 义兄弟' : ''}${h.romance && !isSpouse ? ' · 红颜' : ''}
                 </div>
                 <div style="font-size:11px;color:var(--ink-faint);margin-top:3px;">
                   统${h.lead} 武${h.war} 智${h.int} 政${h.pol} 魅${h.charm} · 亲密 ${h.affinity}
@@ -5477,7 +5533,7 @@ window.SGUI = (() => {
         </div>
         ${p.treasures.length ? `
           <div style="display:flex;flex-direction:column;gap:7px;">
-            ${p.treasures.map((tid, idx) => {
+            ${Object.entries(p.treasures.reduce((acc, tid) => { acc[tid] = (acc[tid] || 0) + 1; return acc; }, {})).map(([tid, count]) => {
               const tr = SGData.TREASURES.find(x => x.id === tid);
               if (!tr) return '';
               const eq = p.equipped[tr.type] === tr.id;
@@ -5485,7 +5541,7 @@ window.SGUI = (() => {
               return `
                 <div class="trade-row">
                   <div>
-                    <strong>${tr.name}</strong> <span class="pill">${tr.grade}品</span> ${eq ? `<span class="pill pill-jade">已装备</span>` : ''}
+                    <strong>${tr.name}</strong>${count > 1 ? ` <span class="pill pill-gold">×${count}</span>` : ''} <span class="pill">${tr.grade}品</span> ${eq ? `<span class="pill pill-jade">已装备</span>` : ''}
                     <div style="font-size:12px;color:var(--ink-faint);">${tr.desc}</div>
                   </div>
                   ${canEq ? `<button class="btn btn-sm ${eq ? '' : 'btn-gold'}" data-action="equip" data-id="${tr.id}">${eq ? '卸下' : '装备'}</button>` : `<span class="pill">赠礼佳品</span>`}
@@ -5738,9 +5794,7 @@ window.SGUI = (() => {
         ${sub === 'goods' ? `
           <div class="card" style="padding:8px 12px;">
             ${SGData.GOODS.filter(g => city.specialty.includes(g.id) || city.hotBuy.includes(g.id) || p.cargo[g.id]).map(g => {
-              const buyP = Math.round(city.prices[g.id] * (hasShop ? 0.9 : 1.0));
-              const commBonus = 1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0);
-              const sellP = Math.round(city.prices[g.id] * commBonus);
+              const { buyPrice: buyP, sellPrice: sellP } = SGEngine.getGoodPrices(city.id, g.id);
               const stock = city.stock[g.id] || 0;
               const held = p.cargo[g.id];
               const isSpec = city.specialty.includes(g.id);
@@ -6279,14 +6333,18 @@ window.SGUI = (() => {
       `;
     }
 
+    const isCombatLock = ['duel', 'debate', 'battle'].includes(m.type) && !m.combat?.done;
+    const isChoiceLock = ['event', 'story_event'].includes(m.type);
     return `
       <div class="modal-backdrop" data-action="backdrop-close">
         <div class="modal-sheet">
           <div class="modal-header">
             <h2>${esc(title)}</h2>
-            ${['duel', 'debate', 'battle', 'event', 'story_event'].includes(m.type) && !m.combat?.done
-              ? `<span style="font-size:12px;color:#d6c5a7;">抉择中</span>`
-              : `<button class="modal-close" data-action="close-modal" aria-label="关闭">×</button>`}
+            ${isCombatLock
+              ? `<span style="font-size:12px;color:#d6c5a7;">交锋中</span>`
+              : isChoiceLock
+                ? `<span style="font-size:12px;color:#d6c5a7;">抉择中</span>`
+                : `<button class="modal-close" data-action="close-modal" aria-label="关闭">×</button>`}
           </div>
           <div class="modal-body">${body}</div>
         </div>
@@ -6297,12 +6355,23 @@ window.SGUI = (() => {
   /* ========================================================================
      9. 主渲染入口 & 动画驱动
      ======================================================================== */
+  let lastRenderTab = null;
+  let lastRenderModalType = null;
+
   function render() {
     const s = SGEngine.getState();
     if (!s) {
+      lastRenderTab = null;
+      lastRenderModalType = null;
       renderTitleScreen();
       return;
     }
+
+    // 保留同页与同弹窗滚动位置，避免手机点按操作时滚回顶部
+    const prevStageScroll = app.querySelector('.stage-scroll')?.scrollTop || 0;
+    const prevModalScroll = app.querySelector('.modal-body')?.scrollTop || 0;
+    const prevSidebarScroll = app.querySelector('.desktop-sidebar')?.scrollTop || 0;
+    const curModalType = ui.modal ? ui.modal.type : null;
 
     let stageHtml = '';
     if (ui.tab === 'town') stageHtml = renderTownView(s);
@@ -6340,6 +6409,19 @@ window.SGUI = (() => {
       </div>
       ${renderModal(s)}
     `;
+
+    if (lastRenderTab === ui.tab) {
+      const stEl = app.querySelector('.stage-scroll');
+      if (stEl) stEl.scrollTop = prevStageScroll;
+    }
+    const sbEl = app.querySelector('.desktop-sidebar');
+    if (sbEl) sbEl.scrollTop = prevSidebarScroll;
+    if (curModalType && lastRenderModalType === curModalType) {
+      const mbEl = app.querySelector('.modal-body');
+      if (mbEl) mbEl.scrollTop = prevModalScroll;
+    }
+    lastRenderTab = ui.tab;
+    lastRenderModalType = curModalType;
 
     if (ui.modal && ui.modal.type === 'timing' && !ui.modal.done) {
       startTimingLoop();
