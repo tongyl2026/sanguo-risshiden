@@ -1414,7 +1414,7 @@ window.SGUI = (() => {
             return `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:var(--paper);border-radius:8px;border-left:4px solid ${r.fac.color};">
               <div>
-                <div style="font-weight:700;font-size:14px;">${i + 1}. ${esc(r.fac.name)} <span class="pill">${r.cities.length} 城</span> ${allied ? '<span class="pill jade">已结盟</span>' : ''}</div>
+                <div style="font-weight:700;font-size:14px;">${i + 1}. ${esc(r.fac.name)} <span class="pill">${r.cities.length} 城</span> ${allied ? '<span class="pill pill-jade">已结盟</span>' : ''}</div>
                 <div style="font-size:12px;color:var(--ink-faint);margin-top:2px;">领地：${r.cities.join('、')}</div>
               </div>
               <div style="text-align:right;font-size:12px;white-space:nowrap;">
@@ -1509,9 +1509,18 @@ window.SGUI = (() => {
         // 高阶官职（太守/诸侯）：治城施政 & 诸侯外交（合纵同盟 / 孤城劝降）
         if (p.rank >= 6 || p.faction === 'player') {
           const ownCitiesCnt = Object.values(s.cities).filter(c => c.faction === p.faction).length;
-          const otherFacs = Object.values(s.factions).filter(f =>
-            f.id !== p.faction && f.id !== 'player' && Object.values(s.cities).some(c => c.faction === f.id)
-          );
+          const otherFacs = Object.values(s.factions)
+            .filter(f => f.id !== p.faction && f.id !== 'player' && Object.values(s.cities).some(c => c.faction === f.id))
+            .map(f => ({
+              fac: f,
+              cnt: Object.values(s.cities).filter(c => c.faction === f.id).length,
+              allied: SGEngine.isAlliedWith(p.faction, f.id)
+            }))
+            .sort((a, b) => {
+              const sa = (a.cnt === 1 && ownCitiesCnt >= 3) ? 1 : 0;
+              const sb = (b.cnt === 1 && ownCitiesCnt >= 3) ? 1 : 0;
+              return sb - sa || (b.allied ? 1 : 0) - (a.allied ? 1 : 0) || b.cnt - a.cnt;
+            });
           sections.push(`
             <div class="card" style="border-color:var(--gold);background:#fffcf4;">
               <div class="card-title">太守诸侯特权 · 施政与合纵外交</div>
@@ -1521,17 +1530,15 @@ window.SGUI = (() => {
               ${otherFacs.length ? `
                 <div style="font-size:12px;color:var(--ink-soft);margin-bottom:6px;">遣使外交（缔结 12 月同盟 250 贯 · 对方仅余孤城且我方 ≥ 3 城可舌战劝降）：</div>
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                  ${otherFacs.slice(0, 5).map(of => {
-                    const cnt = Object.values(s.cities).filter(c => c.faction === of.id).length;
-                    const allied = SGEngine.isAlliedWith(p.faction, of.id);
+                  ${otherFacs.map(({ fac: of, cnt, allied }) => {
                     const canSurrender = cnt === 1 && ownCitiesCnt >= 3;
                     return `
                       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--paper);padding:7px 9px;border-radius:8px;">
-                        <span style="font-size:12.5px;font-weight:700;">
+                        <span style="font-size:12.5px;font-weight:700;min-width:0;">
                           <span class="faction-dot" style="background:${of.color};"></span> ${esc(of.name)}（${cnt}城）
                           ${allied ? `<span class="pill pill-jade">已结盟</span>` : ''}
                         </span>
-                        <div style="display:flex;gap:5px;">
+                        <div style="display:flex;gap:5px;flex-shrink:0;">
                           ${!allied ? `<button class="btn btn-sm btn-gold" data-action="diplo-ally" data-fid="${of.id}" ${p.gold < 250 ? 'disabled' : ''}>结盟</button>` : ''}
                           ${canSurrender ? `<button class="btn btn-sm btn-primary" data-action="diplo-surrender" data-fid="${of.id}">劝降</button>` : ''}
                         </div>
@@ -1539,24 +1546,29 @@ window.SGUI = (() => {
                     `;
                   }).join('')}
                 </div>
-              ` : ''}
+              ` : `<div style="font-size:12px;color:var(--jade);font-weight:700;">海内一统，天下已无敌对诸侯！</div>`}
             </div>
           `);
         }
 
         // 出兵攻城（偏将以上可请缨，太守/诸侯亲自指挥）
-        if (p.rank >= 2 && adjEnemies.length) {
+        const adjAllies = SGEngine.getNeighbors(city.id)
+          .map(n => s.cities[n.id])
+          .filter(c => c.faction !== (p.faction || 'player') && SGEngine.isAlliedWith(p.faction, c.faction));
+        if (p.rank >= 2 && (adjEnemies.length || adjAllies.length)) {
           sections.push(`
             <div class="card">
               <div class="card-title">军议出征 · 战棋合战</div>
-              <p style="font-size:12px;color:var(--ink-soft);margin:0 0 8px;">你已身居【${SGEngine.getRankInfo().title}】，可统帅大军攻打接壤敌城，破城即获海量功勋与地盘！</p>
-              <div style="display:flex;flex-wrap:wrap;gap:7px;">
-                ${adjEnemies.map(ec => `
-                  <button class="btn btn-sm btn-primary" data-action="start-battle" data-city="${ec.id}">
-                    攻打 ${esc(ec.name)}（${esc(stateFaction(ec.faction).short)} · 守军${ec.troops}）
-                  </button>
-                `).join('')}
-              </div>
+              ${adjEnemies.length ? `
+                <p style="font-size:12px;color:var(--ink-soft);margin:0 0 8px;">你已身居【${SGEngine.getRankInfo().title}】，可统帅大军攻打接壤敌城，破城即获海量功勋与地盘！</p>
+                <div style="display:flex;flex-wrap:wrap;gap:7px;">
+                  ${adjEnemies.map(ec => `
+                    <button class="btn btn-sm btn-primary" data-action="start-battle" data-city="${ec.id}">
+                      攻打 ${esc(ec.name)}（${esc(stateFaction(ec.faction).short)} · 守军${ec.troops}）
+                    </button>
+                  `).join('')}
+                </div>
+              ` : `<p style="font-size:12px;color:var(--jade);margin:0;">接壤邻城（${adjAllies.map(c => esc(c.name)).join('、')}）皆属攻守同盟，盟约期内互不犯境。</p>`}
             </div>
           `);
         }
@@ -1722,8 +1734,8 @@ window.SGUI = (() => {
         </div>
         ${sub === 'hall' ? `
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button class="btn btn-gold" data-action="tavern-drink">把酒小憩（25贯·回体·商情）</button>
-            <button class="btn btn-jade" data-action="tavern-treat">宴请豪杰（90贯·全城亲密+8）</button>
+            <button class="btn btn-gold" data-action="tavern-drink">把酒小憩（25贯·回体）</button>
+            <button class="btn btn-jade" data-action="tavern-treat">宴请豪杰（90贯·全城+8）</button>
           </div>
           <button class="btn btn-primary btn-block" data-action="tavern-rumor" ${remainingStories === 0 ? 'disabled' : ''}>
             ★ 打探天下风云奇闻（40贯 · 触发分支剧情 · 余 ${remainingStories} 段）
@@ -2303,23 +2315,24 @@ window.SGUI = (() => {
   /* ========================================================================
      9. 主渲染入口 & 动画驱动
      ======================================================================== */
-  let lastRenderTab = null;
-  let lastRenderModalType = null;
+  let lastRenderStageKey = null;
+  let lastRenderModalKey = null;
 
   function render() {
     const s = SGEngine.getState();
     if (!s) {
-      lastRenderTab = null;
-      lastRenderModalType = null;
+      lastRenderStageKey = null;
+      lastRenderModalKey = null;
       renderTitleScreen();
       return;
     }
 
-    // 保留同页与同弹窗滚动位置，避免手机点按操作时滚回顶部
+    // 保留同页与同弹窗滚动位置，切换子页签或更换名将弹窗时自动回到顶部
     const prevStageScroll = app.querySelector('.stage-scroll')?.scrollTop || 0;
     const prevModalScroll = app.querySelector('.modal-body')?.scrollTop || 0;
     const prevSidebarScroll = app.querySelector('.desktop-sidebar')?.scrollTop || 0;
-    const curModalType = ui.modal ? ui.modal.type : null;
+    const curStageKey = ui.tab + ':' + (ui.tab === 'profile' ? ui.profileTab : ui.tab === 'heroes' ? ui.heroFilter : '');
+    const curModalKey = ui.modal ? `${ui.modal.type}:${ui.modal.subTab || ui.modal.heroId || ''}` : null;
 
     let stageHtml = '';
     if (ui.tab === 'town') stageHtml = renderTownView(s);
@@ -2358,18 +2371,18 @@ window.SGUI = (() => {
       ${renderModal(s)}
     `;
 
-    if (lastRenderTab === ui.tab) {
+    if (lastRenderStageKey === curStageKey) {
       const stEl = app.querySelector('.stage-scroll');
       if (stEl) stEl.scrollTop = prevStageScroll;
     }
     const sbEl = app.querySelector('.desktop-sidebar');
     if (sbEl) sbEl.scrollTop = prevSidebarScroll;
-    if (curModalType && lastRenderModalType === curModalType) {
+    if (curModalKey && lastRenderModalKey === curModalKey) {
       const mbEl = app.querySelector('.modal-body');
       if (mbEl) mbEl.scrollTop = prevModalScroll;
     }
-    lastRenderTab = ui.tab;
-    lastRenderModalType = curModalType;
+    lastRenderStageKey = curStageKey;
+    lastRenderModalKey = curModalKey;
 
     if (ui.modal && ui.modal.type === 'timing' && !ui.modal.done) {
       startTimingLoop();
@@ -2496,9 +2509,12 @@ window.SGUI = (() => {
     }
     if (act === 'load-save') {
       if (SGEngine.loadSlot(el.dataset.key)) {
-        closeModal();
+        const ns = SGEngine.getState();
         ui.tab = 'town';
+        ui.selectedMapCity = ns?.player?.city || null;
+        ui.selectedLandmarkId = null;
         ui.diceResult = null;
+        closeModal();
         showToast('已读取卷宗进度！');
       }
       return;
@@ -2555,6 +2571,11 @@ window.SGUI = (() => {
     if (act === 'import-save') {
       const box = document.getElementById('save-code-box');
       if (box && SGEngine.importSaveString(box.value)) {
+        const ns = SGEngine.getState();
+        ui.tab = 'town';
+        ui.selectedMapCity = ns?.player?.city || null;
+        ui.selectedLandmarkId = null;
+        ui.diceResult = null;
         closeModal();
         showToast('导入存档成功！');
       } else {
@@ -2801,6 +2822,7 @@ window.SGUI = (() => {
     }
     if (act === 'develop-city') {
       const res = SGEngine.developOwnCity();
+      if (res.ok && ui.modal) delete ui.modal.missions;
       showToast(res.msg);
       return;
     }
@@ -2838,6 +2860,8 @@ window.SGUI = (() => {
       const fac = s.factions[fid];
       if (!fac || !p.faction || fid === p.faction) return;
       if (p.hp < 15) { showToast('体力不足 15，请先休整！'); return; }
+      const ownCities = Object.values(s.cities).filter(c => c.faction === p.faction);
+      if (ownCities.length < 3) { showToast('需我方坐拥至少 3 座城池方可遣使劝降！'); return; }
       const tCities = Object.values(s.cities).filter(c => c.faction === fid);
       if (tCities.length !== 1) { showToast('仅当对方仅剩 1 座孤城时方可劝降！'); return; }
       const eff = SGEngine.getEffectiveStats();
@@ -2979,6 +3003,11 @@ window.SGUI = (() => {
     }
     if (act === 'map-select') {
       ui.selectedMapCity = el.dataset.id;
+      if (ui.mapMode === 'landmarks') {
+        const lm = SGData.LANDMARKS.find(l => l.cityId === el.dataset.id);
+        if (lm) ui.selectedLandmarkId = lm.id;
+        else ui.mapMode = 'factions';
+      }
       SGAudio.click();
       render();
       return;
@@ -3111,6 +3140,9 @@ window.SGUI = (() => {
             p.hp = Math.max(10, p.hp - 20);
             showToast(`不敌匪众，遗失 ${ev.toll} 贯`);
           }
+          SGEngine.checkCareerPromotion();
+          SGEngine.checkAchievements();
+          SGEngine.autoSave();
           closeModal();
         }
       });
@@ -3121,6 +3153,7 @@ window.SGUI = (() => {
       const toll = ui.modal.event.toll;
       p.gold = Math.max(0, p.gold - toll);
       SGEngine.addLog(`行路遇匪，交出 ${toll} 贯买路钱脱身。`, false);
+      SGEngine.autoSave();
       showToast(`破财消灾，花费 ${toll} 贯`);
       closeModal();
       return;
@@ -3135,6 +3168,7 @@ window.SGUI = (() => {
       const tot = prev.qty + ev.qty;
       p.cargo[ev.good.id] = { qty: tot, avgCost: Math.round((prev.qty * prev.avgCost + cost) / tot) };
       SGAudio.coin();
+      SGEngine.autoSave();
       showToast(`低价购得 ${ev.qty} 件【${ev.good.name}】！`);
       closeModal();
       return;
@@ -3146,6 +3180,9 @@ window.SGUI = (() => {
       const fg = SGEngine.addFame(25);
       SGEngine.gainSkillXp('etiquette', 30);
       SGEngine.addLog(`途中施舍流民 ${cost} 贯，乡野传颂你的仁名（名望+${fg}）。`, false);
+      SGEngine.checkCareerPromotion();
+      SGEngine.checkAchievements();
+      SGEngine.autoSave();
       showToast(`仁德播扬！名望+${fg}`);
       closeModal();
       return;
@@ -3155,6 +3192,8 @@ window.SGUI = (() => {
       if (h) {
         h.affinity = Math.min(100, h.affinity + 15);
         SGEngine.checkHeroCardUnlock(h);
+        SGEngine.checkCareerPromotion();
+        SGEngine.autoSave();
         showToast(`与【${h.name}】把酒相逢，亲密+15！`);
       }
       closeModal();

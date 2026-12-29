@@ -592,7 +592,10 @@ html, body {
   cursor: pointer;
   transition: transform 0.1s, background 0.15s, border-color 0.15s;
   text-decoration: none;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+  max-width: 100%;
 }
 
 .btn:active { transform: scale(0.97); }
@@ -636,6 +639,11 @@ html, body {
   min-height: 34px;
   padding: 5px 11px;
   font-size: 12px;
+}
+
+.trade-row .btn-sm {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn-block {
@@ -3545,7 +3553,7 @@ window.SGEngine = (() => {
     }
     if (rw.merit) p.merit += rw.merit;
     if (rw.gold) p.gold += rw.gold;
-    if (rw.fame) p.fame += rw.fame;
+    if (rw.fame) addFame(rw.fame);
     if (rw.maxHp) { p.maxHp += rw.maxHp; p.hp = p.maxHp; }
     if (rw.treasure) p.treasures.push(rw.treasure);
     if (rw.tech && !p.techs.includes(rw.tech)) p.techs.push(rw.tech);
@@ -3594,6 +3602,10 @@ window.SGEngine = (() => {
   }
 
   function boostHero(heroId, delta) {
+    if (state?.player && heroId === state.player.heroId && delta > 0) {
+      addFame(Math.max(5, Math.round(delta / 2)));
+      return;
+    }
     const h = state.heroes[heroId];
     if (!h) return;
     h.affinity = clamp(h.affinity + delta, 0, 100);
@@ -3610,7 +3622,7 @@ window.SGEngine = (() => {
       case 'hulao_duel':
         launch = {
           type: 'duel', enemyName: '虎牢关先锋·华雄', enemyWar: 82, enemySkill: 3,
-          onWin: () => { p.duelWins += 1; p.fame += 55; p.gold += 240; gainSkillXp('martial', 70); addLog('虎牢关前力斩先锋，威震关东诸侯！（名望+55，钱+240）', true); },
+          onWin: () => { p.duelWins += 1; addFame(55); p.gold += 240; gainSkillXp('martial', 70); addLog('虎牢关前力斩先锋，威震关东诸侯！（名望+55，钱+240）', true); },
           onLose: () => { p.hp = Math.max(15, p.hp - 20); gainSkillXp('martial', 35); addLog('虎牢关交锋虽败犹荣，武艺精进！', false); }
         };
         break;
@@ -3627,13 +3639,13 @@ window.SGEngine = (() => {
         break;
       case 'hulao_plan':
         boostHero('caocao', 18); boostHero('liubei', 18);
-        p.stats.int = Math.min(100, p.stats.int + 2); p.fame += 30;
+        p.stats.int = Math.min(100, p.stats.int + 2); addFame(30);
         msg = '奇谋书信深获曹操、刘备赞赏！（二人亲密+18、智谋+2、名望+30）';
         break;
 
       case 'lianhuan_help':
         boostHero('diaochan', 30); boostHero('lubu', 15);
-        p.treasures.push('tr_phoenix_pin'); p.fame += 45;
+        p.treasures.push('tr_phoenix_pin'); addFame(45);
         if (state.cities.luoyang) state.cities.luoyang.troops = Math.max(4500, state.cities.luoyang.troops - 2200);
         msg = '连环计暗渡成功！貂蝉感激涕零（亲密+30），赠你【金丝凤头钗】，西凉军内乱损兵！';
         break;
@@ -3649,7 +3661,7 @@ window.SGEngine = (() => {
       case 'shuijing_debate':
         launch = {
           type: 'debate', enemyName: '水镜门下名士', enemyInt: 78, enemySkill: 3, topic: '三分天下大势',
-          onWin: () => { p.debateWins += 1; boostHero('zhugeliang', 22); boostHero('pangtong', 22); boostHero('simahui', 20); gainSkillXp('rhetoric', 75); p.fame += 60; addLog('水镜庄舌战折服众彦，卧龙凤雏皆引为知己！', true); },
+          onWin: () => { p.debateWins += 1; boostHero('zhugeliang', 22); boostHero('pangtong', 22); boostHero('simahui', 20); gainSkillXp('rhetoric', 75); addFame(60); addLog('水镜庄舌战折服众彦，卧龙凤雏皆引为知己！', true); },
           onLose: () => { boostHero('simahui', 10); gainSkillXp('rhetoric', 35); addLog('水镜庄论道受益良多，辩才精进！', false); }
         };
         break;
@@ -3660,7 +3672,7 @@ window.SGEngine = (() => {
       case 'shuijing_feast':
         if (p.gold >= 150) p.gold -= 150;
         ['zhugeliang', 'pangtong', 'simahui', 'huangyueying', 'liubiao'].forEach(id => boostHero(id, 18));
-        p.fame += 45;
+        addFame(45);
         msg = '高朋满座、杯酒言欢！荆襄众名士皆对你赞不绝口（亲密+18，名望+45）！';
         break;
 
@@ -3681,26 +3693,26 @@ window.SGEngine = (() => {
         }
         break;
       case 'huatuo_gift':
-        p.gold = Math.max(0, p.gold - 60); p.fame += 35; boostHero('huatuo', 15);
+        p.gold = Math.max(0, p.gold - 60); addFame(35); boostHero('huatuo', 15);
         msg = '慷慨解囊助神医济世，名望+35，华佗亲密+15！';
         break;
 
       case 'guandu_wei':
         ['caocao', 'guojia', 'xunyu'].forEach(id => boostHero(id, 20));
-        p.gold += 420; p.fame += 40;
-        if (state.cities.xuchang) state.cities.xuchang.troops += 2200;
+        p.gold += 420; addFame(40);
+        if (state.cities.xuchang) state.cities.xuchang.troops = Math.min(28000, state.cities.xuchang.troops + 2200);
         msg = '曹操大喜过望，奇袭乌巢大捷！赏你 420 贯，曹营重臣亲密+20！';
         break;
       case 'guandu_yuan':
         ['yuanshao', 'zhanghe', 'yanliang'].forEach(id => boostHero(id, 20));
-        p.gold += 420; p.fame += 40;
-        if (state.cities.yecheng) state.cities.yecheng.troops += 2200;
+        p.gold += 420; addFame(40);
+        if (state.cities.yecheng) state.cities.yecheng.troops = Math.min(28000, state.cities.yecheng.troops + 2200);
         msg = '袁绍闻警增防乌巢，击退偷袭！赏你 420 贯，河北诸将亲密+20！';
         break;
       case 'guandu_raid':
         launch = {
           type: 'duel', enemyName: '乌巢守将·淳于琼', enemyWar: 74, enemySkill: 2,
-          onWin: () => { p.gold += 680; p.fame += 50; p.duelWins += 1; addLog('趁夜奇袭乌巢粮仓，豪夺 680 贯军资扬长而去！', true); },
+          onWin: () => { p.gold += 680; addFame(50); p.duelWins += 1; addLog('趁夜奇袭乌巢粮仓，豪夺 680 贯军资扬长而去！', true); },
           onLose: () => { p.hp = Math.max(15, p.hp - 25); addLog('夜袭遇阻，只得悄然撤退。', false); }
         };
         break;
@@ -3723,14 +3735,14 @@ window.SGEngine = (() => {
       case 'chitu_duel':
         launch = {
           type: 'duel', enemyName: '马市豪强护卫', enemyWar: 76, enemySkill: 2,
-          onWin: () => { p.duelWins += 1; p.gold += 350; p.fame += 40; addLog('马市比武夺魁，赢得 350 贯彩头与名望+40！', true); },
+          onWin: () => { p.duelWins += 1; p.gold += 350; addFame(40); addLog('马市比武夺魁，赢得 350 贯彩头与名望+40！', true); },
           onLose: () => { p.hp = Math.max(15, p.hp - 20); addLog('马市比武惜败。', false); }
         };
         break;
 
       case 'chibi_fire':
         if (!p.techs.includes('fire_attack')) p.techs.push('fire_attack');
-        boostHero('zhouyu', 22); boostHero('zhugeliang', 22); p.fame += 60;
+        boostHero('zhouyu', 22); boostHero('zhugeliang', 22); addFame(60);
         msg = '妙策惊艳大帐！习得合战战法【连环火计】，周瑜与诸葛亮亲密+22！';
         SGAudio.fanfare();
         break;
@@ -3742,7 +3754,7 @@ window.SGEngine = (() => {
       case 'chibi_raid':
         launch = {
           type: 'duel', enemyName: '北军水寨校尉', enemyWar: 78, enemySkill: 2,
-          onWin: () => { p.duelWins += 1; p.stats.war = Math.min(100, p.stats.war + 3); boostHero('ganning', 25); p.fame += 45; addLog('随甘宁百骑劫营大胜，武勇+3，甘宁结为挚友！', true); },
+          onWin: () => { p.duelWins += 1; p.stats.war = Math.min(100, p.stats.war + 3); boostHero('ganning', 25); addFame(45); addLog('随甘宁百骑劫营大胜，武勇+3，甘宁结为挚友！', true); },
           onLose: () => { p.hp = Math.max(15, p.hp - 20); addLog('夜袭水寨遭围，奋力突围而返。', false); }
         };
         break;
@@ -3941,6 +3953,7 @@ window.SGEngine = (() => {
     }
 
     if (msg) addLog(`【奇遇抉择】${msg}`, true);
+    checkCareerPromotion();
     checkAchievements();
     autoSave();
     emit();
@@ -3986,8 +3999,9 @@ window.SGEngine = (() => {
     h.affinity = 100;
     h.city = p.city;
     checkHeroCardUnlock(h);
-    p.fame += 60;
+    addFame(60);
     addLog(`【佳偶天成】你与【${h.name}】喜结连理！从此宅邸休养仅需2日，且常赠灵药助你修行！`, true);
+    checkCareerPromotion();
     checkAchievements();
     SGAudio.fanfare();
     autoSave(); emit();
@@ -4004,7 +4018,7 @@ window.SGEngine = (() => {
     if (p.gold < cost) return { ok: false, msg: `购置商栈需 ${cost} 贯本金！` };
     p.gold -= cost;
     p.shops.push(cityId);
-    p.fame += 30;
+    addFame(30);
     addLog(`【商栈开业】于【${city.name}】购置旺铺！每月坐享分红，且本城跑商享买九折/卖加成！`, true);
     checkCareerPromotion();
     checkAchievements();
@@ -4016,7 +4030,7 @@ window.SGEngine = (() => {
   function buyConsumable(itemId) {
     const p = state.player;
     const it = SGData.CONSUMABLES[itemId];
-    if (!it) return { ok: false, msg: '物品无效' };
+    if (!it || it.shopHidden) return { ok: false, msg: '此秘药不可市集购得，仅可于青囊医馆炼制或奇遇获得！' };
     if (p.gold < it.price) return { ok: false, msg: `钱财不足 ${it.price} 贯！` };
     p.gold -= it.price;
     p.items[itemId] = (p.items[itemId] || 0) + 1;
@@ -4037,9 +4051,15 @@ window.SGEngine = (() => {
       p.hp = p.maxHp;
       const statKeys = ['lead', 'war', 'int', 'pol', 'charm'];
       const statNames = { lead: '统率', war: '武勇', int: '智谋', pol: '政务', charm: '魅力' };
-      const chosen = pick(statKeys);
-      p.stats[chosen] = Math.min(100, (p.stats[chosen] || 60) + (it.permStat || 1));
-      extra = `体力上限永久+${it.permHp}，基础${statNames[chosen]}+${it.permStat || 1}！`;
+      const upgradable = statKeys.filter(k => (p.stats[k] || 60) < 100);
+      if (upgradable.length) {
+        const chosen = pick(upgradable);
+        p.stats[chosen] = Math.min(100, (p.stats[chosen] || 60) + (it.permStat || 1));
+        extra = `体力上限永久+${it.permHp}，基础${statNames[chosen]}+${it.permStat || 1}！`;
+      } else {
+        const fg = addFame(30);
+        extra = `体力上限永久+${it.permHp}，五维已臻化境，名望+${fg}！`;
+      }
       addLog(`【仙丹奇效】服下【${it.name}】，${extra}`, true);
       SGAudio.fanfare();
     } else {
@@ -4418,13 +4438,16 @@ window.SGEngine = (() => {
   function persuadeSurrender(targetFactionId) {
     const p = state.player;
     const fac = state.factions[targetFactionId];
-    if (!p.faction || !fac) return { ok: false, msg: '势力无效' };
+    if (!p.faction || !fac || targetFactionId === p.faction) return { ok: false, msg: '势力无效' };
+    const ownCities = Object.values(state.cities).filter(c => c.faction === p.faction);
+    if (ownCities.length < 3) return { ok: false, msg: '需我方坐拥至少 3 座城池方可遣使劝降！' };
     const tCities = Object.values(state.cities).filter(c => c.faction === targetFactionId);
     if (tCities.length !== 1) return { ok: false, msg: '仅当对方仅剩 1 座孤城时方可劝降！' };
     const tc = tCities[0];
     tc.faction = p.faction;
     tc.governor = assignCityGovernor(tc, p.faction);
     Object.values(state.heroes).filter(h => h.faction === targetFactionId).forEach(h => { h.faction = p.faction; });
+    if (state.alliances) delete state.alliances[targetFactionId];
     p.merit += 320;
     addFame(120);
     addLog(`【不战屈兵】成功劝降【${fac.name}】，【${tc.name}】举城归附，旗下群英尽入帐下！`, true);
@@ -4634,7 +4657,7 @@ window.SGEngine = (() => {
         state.triggeredEvents.push(ev.id);
         addLog(`【天下大势】${ev.title}：${ev.body}`, true);
         if (ev.effect === 'war_boom') state.globalFlags.warBoom = true;
-        if (ev.effect === 'wu_boost' && state.cities.jianye) state.cities.jianye.troops += 2200;
+        if (ev.effect === 'wu_boost' && state.cities.jianye) state.cities.jianye.troops = Math.min(28000, state.cities.jianye.troops + 2200);
         if (ev.effect === 'fame_boost') addFame(15);
       }
     });
@@ -4704,11 +4727,13 @@ window.SGEngine = (() => {
       const remaining = Object.values(state.cities).filter(c => c.faction === oldFaction);
       if (remaining.length === 0) {
         Object.values(state.heroes).forEach(h => { if (h.faction === oldFaction) h.faction = null; });
+        if (state.alliances) delete state.alliances[oldFaction];
         if (state.player.faction === oldFaction) {
           state.player.faction = null;
           state.player.career = 'ronin';
           state.player.rank = 0;
           state.player.mission = null;
+          state.alliances = {};
           addLog(`${defFac.name}基业倾覆，你被迫流落江湖，成为在野游侠！`, true);
           notices.push(`${defFac.name}灭亡，你沦为浪人`);
         } else {
@@ -4733,7 +4758,7 @@ window.SGEngine = (() => {
         p.rank += 1;
         promoted = true;
         const r = careerObj.ranks[p.rank];
-        p.fame += 30;
+        addFame(30);
         p.troops = Math.max(p.troops, Math.round(r.maxTroops * 0.55));
         addLog(`【升官晋爵】功勋卓著，主公破格提拔你为【${r.title}】！月俸升至 ${r.salary} 贯。`, true);
         notices.push(`恭喜升迁：${r.title}！`);
@@ -4743,7 +4768,7 @@ window.SGEngine = (() => {
       const score = Math.round(p.tradeProfit / 3 + p.gold / 5 + p.fame + p.shops.length * 140);
       while (p.rank < careerObj.ranks.length - 1 && score >= careerObj.ranks[p.rank + 1].req) {
         p.rank += 1; promoted = true;
-        const r = careerObj.ranks[p.rank]; p.fame += 35;
+        const r = careerObj.ranks[p.rank]; addFame(35);
         addLog(`【商界扬名】商誉远播，九州同行共尊你为【${r.title}】！载货上限大增。`, true);
         notices.push(`商途晋升：${r.title}！`);
         SGAudio.fanfare();
@@ -4816,10 +4841,13 @@ window.SGEngine = (() => {
 
     if (p.bounty && p.bounty.type === 'deliver' && p.bounty.targetCity === targetCityId) {
       const b = p.bounty;
-      p.gold += b.rewardGold; p.fame += b.rewardFame; p.bountiesDone += 1;
+      p.gold += b.rewardGold; const fg = addFame(b.rewardFame); p.bountiesDone += 1;
       p.bounty = null;
-      addLog(`将密函送抵【${dest.name}】，完成悬赏！获赏 ${b.rewardGold} 贯、名望+${b.rewardFame}。`, true);
+      addLog(`将密函送抵【${dest.name}】，完成悬赏！获赏 ${b.rewardGold} 贯、名望+${fg}。`, true);
       notices.push(`悬赏完成：+${b.rewardGold}贯！`);
+      checkCareerPromotion(notices);
+      checkAchievements(notices);
+      autoSave();
       SGAudio.coin();
     }
 
@@ -4947,6 +4975,7 @@ window.SGEngine = (() => {
     if (!tr) return { ok: false, msg: '珍宝信息无效' };
     p.treasures.splice(idx, 1);
     if (p.equipped[tr.type] === tr.id && !p.treasures.includes(tr.id)) p.equipped[tr.type] = null;
+    if (tr.crafted && !p.treasures.includes(tr.id) && state.customTreasures) delete state.customTreasures[tr.id];
     const rate = tr.crafted ? 0.72 : 0.6;
     const sellVal = Math.max(80, Math.round(tr.price * rate));
     p.gold += sellVal;
@@ -4970,27 +4999,28 @@ window.SGEngine = (() => {
 
   function getAvailableMissions() {
     const p = state.player;
-    const pool = SGData.MISSIONS.filter(m => m.minRank <= p.rank);
+    const enemies = Object.values(state.cities).filter(c => c.faction !== p.faction);
+    const ronins = Object.values(state.heroes).filter(h => !h.faction);
+    const pool = SGData.MISSIONS.filter(m => {
+      if (m.minRank > p.rank) return false;
+      if ((m.id === 'rumor' || m.id === 'diplomacy') && !enemies.length) return false;
+      if (m.id === 'scout_hero' && !ronins.length) return false;
+      return true;
+    });
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
     return shuffled.slice(0, 3).map(m => {
       const obj = deepClone(m);
       obj.daysLeft = m.days; obj.progress = 0; obj.cityId = p.city;
       if (m.id === 'rumor' || m.id === 'diplomacy') {
-        const enemies = Object.values(state.cities).filter(c => c.faction !== p.faction);
-        if (enemies.length) {
-          const tc = pick(enemies);
-          obj.targetCity = tc.id; obj.targetName = tc.name;
-          obj.desc = m.id === 'rumor'
-            ? `前往敌城【${tc.name}】官府散布流言，动摇其城防。`
-            : `出使【${tc.name}】，舌战游说该城主事者。`;
-        }
+        const tc = pick(enemies);
+        obj.targetCity = tc.id; obj.targetName = tc.name;
+        obj.desc = m.id === 'rumor'
+          ? `前往敌城【${tc.name}】官府散布流言，动摇其城防。`
+          : `出使【${tc.name}】，舌战游说该城主事者。`;
       } else if (m.id === 'scout_hero') {
-        const ronins = Object.values(state.heroes).filter(h => !h.faction);
-        if (ronins.length) {
-          const th = pick(ronins);
-          obj.targetHero = th.id; obj.targetCity = th.city;
-          obj.desc = `前往【${state.cities[th.city].name}】拜访在野名士【${th.name}】，将其登用入帐！`;
-        }
+        const th = pick(ronins);
+        obj.targetHero = th.id; obj.targetCity = th.city;
+        obj.desc = `前往【${state.cities[th.city].name}】拜访在野名士【${th.name}】，将其登用入帐！`;
       }
       return obj;
     });
@@ -5046,7 +5076,7 @@ window.SGEngine = (() => {
     const bonusMult = m.daysLeft >= 10 ? 1.25 : 1.0;
     const meritGain = Math.round(m.rewardMerit * bonusMult);
     const goldGain = Math.round(m.rewardGold * bonusMult);
-    p.merit += meritGain; p.gold += goldGain; p.fame += 18;
+    p.merit += meritGain; p.gold += goldGain; addFame(18);
     p.missionsDone = (p.missionsDone || 0) + 1;
     p.mission = null;
     addLog(`圆满缴令【${m.name}】！获功勋 +${meritGain}、赏钱 ${goldGain} 贯${bonusMult > 1 ? '（提前竣工嘉奖！）' : ''}。`, true);
@@ -5073,6 +5103,7 @@ window.SGEngine = (() => {
     p.merit = SGData.CAREERS.officer.ranks[startRank].merit;
     p.troops = Math.round(SGData.CAREERS.officer.ranks[startRank].maxTroops * 0.65);
     p.councilPending = true;
+    state.alliances = {};
     const r = getRankInfo();
     addLog(`入仕【${fac.name}】，主公见你气度非凡，特授【${r.title}】一职！`, true);
     SGAudio.fanfare();
@@ -5084,6 +5115,7 @@ window.SGEngine = (() => {
     const p = state.player;
     const oldFac = p.faction ? state.factions[p.faction].name : '';
     p.faction = null; p.career = newCareer; p.rank = 0; p.mission = null; p.troops = 0;
+    state.alliances = {};
     addLog(`挂印辞别${oldFac}，转入【${SGData.CAREERS[newCareer].name}】之路，重获自由之身。`, true);
     checkCareerPromotion();
     SGAudio.click();
@@ -5107,14 +5139,23 @@ window.SGEngine = (() => {
                      (!p.faction && p.gold >= 3200 && p.fame >= 260);
     if (!canRebel) return { ok: false, msg: '需晋升【太守】以上，或拥有 3200 贯资金与 260 名望方可揭竿起兵！' };
 
+    const oldCityFac = city.faction;
     if (!p.faction) p.gold -= 3200;
     state.factions.player.name = `${p.name}军`;
     state.factions.player.short = p.name.slice(0, 1);
+    state.alliances = {};
     p.faction = 'player'; p.career = 'officer'; p.rank = 8; p.mission = null; p.troops = 6500;
     city.faction = 'player'; city.governor = 'player'; city.troops = Math.max(city.troops, 7800);
     // 随行副将一同归附玩家势力
     p.companions.forEach(cid => { if (state.heroes[cid]) state.heroes[cid].faction = 'player'; });
     addLog(`【揭竿而起】你于【${city.name}】竖起「${state.factions.player.name}」大旗，自立为雄霸诸侯，问鼎九州！`, true);
+    if (oldCityFac && oldCityFac !== 'player') {
+      const left = Object.values(state.cities).filter(c => c.faction === oldCityFac);
+      if (left.length === 0) {
+        Object.values(state.heroes).forEach(h => { if (h.faction === oldCityFac) h.faction = null; });
+        addLog(`【旧主倾覆】${state.factions[oldCityFac]?.name || oldCityFac}尽失城池，旧部悉数流散在野！`, true);
+      }
+    }
     checkAchievements();
     SGAudio.fanfare();
     autoSave(); emit();
@@ -5147,6 +5188,7 @@ window.SGEngine = (() => {
       if (!tr) return { ok: false, msg: '珍宝信息无效' };
       p.treasures.splice(trIdx, 1);
       if (p.equipped[tr.type] === tr.id && !p.treasures.includes(tr.id)) p.equipped[tr.type] = null;
+      if (tr.crafted && !p.treasures.includes(tr.id) && state.customTreasures) delete state.customTreasures[tr.id];
 
       const pers = SGData.PERSONALITIES[h.pers];
       const liked = (pers && pers.likes.includes(tr.type)) || (h.romance && tr.id === 'tr_phoenix_pin');
@@ -5185,12 +5227,13 @@ window.SGEngine = (() => {
     if (action === 'swear') {
       if (h.affinity < 90) return { ok: false, msg: '需亲密度达到 90 方可义结金兰！' };
       if (h.sworn) return { ok: false, msg: '二人早已义结金兰！' };
-      h.sworn = true; p.fame += 45;
+      h.sworn = true; addFame(45);
       addLog(`与【${h.name}（字${h.zi}）】焚香结拜，义结金兰，声传九州！`, true);
+      checkCareerPromotion();
       checkAchievements();
       SGAudio.fanfare();
       autoSave(); emit();
-      return { ok: true, msg: `你与${h.name}对天盟誓，结为生死之交！（名望+45，现可邀请同行出征！）` };
+      return { ok: true, msg: `你与${h.name}对天盟誓，结为生死之交！（名望大增，现可邀请同行出征！）` };
     }
 
     if (action === 'recruit') {
@@ -5201,7 +5244,7 @@ window.SGEngine = (() => {
       advanceDays(2);
       if (Math.random() * 100 < chance) {
         h.faction = p.faction; h.rank = 3;
-        p.merit += 95; p.fame += 30;
+        p.merit += 95; addFame(30);
         if (p.mission && p.mission.id === 'scout_hero' && p.mission.targetHero === h.id) p.mission.progress = 100;
         addLog(`成功劝说【${h.name}】出山，归入${state.factions[p.faction].name}麾下！（功勋+95）`, true);
         SGAudio.fanfare();
@@ -5220,7 +5263,7 @@ window.SGEngine = (() => {
     if (h.affinity >= 80 && !h.cardCollected) {
       h.cardCollected = true;
       if (!state.player.cards.includes(h.id)) state.player.cards.push(h.id);
-      state.player.fame += 25;
+      addFame(25);
       addLog(`【名将印札】与${h.name}成为莫逆之交，获赠【${h.name}印札】！`, true);
       checkAchievements();
       SGAudio.fanfare();
@@ -5290,7 +5333,7 @@ window.SGEngine = (() => {
       h.affinity = clamp(h.affinity + 8, 0, 100);
       checkHeroCardUnlock(h);
     });
-    p.fame += 12;
+    addFame(12);
     advanceDays(1);
     SGAudio.coin();
     return { ok: true, count: locals.length };
@@ -5318,7 +5361,8 @@ window.SGEngine = (() => {
     city.governor = (winFac === 'player' || p.rank >= 6) ? 'player' : assignCityGovernor(city, winFac);
     city.troops = Math.max(4500, Math.round(p.troops * 0.85 + 2500));
     city.def = Math.max(50, city.def - 10);
-    p.battleWins += 1; p.merit += 260; p.fame += 80; p.gold += 450;
+    if (state.alliances && oldFac) delete state.alliances[oldFac];
+    p.battleWins += 1; p.merit += 260; addFame(80); p.gold += 450;
     // 同行副将亲密大涨
     p.companions.forEach(cid => boostHero(cid, 12));
     addLog(`【破城大捷】你亲率大军攻克【${city.name}】，威震三军！功勋+260，赏钱450贯。`, true);
@@ -5963,6 +6007,7 @@ window.SGCombat = (() => {
 
       if (t.id === 'rally_drum') {
         allies.forEach(a => { a.hp = clamp(a.hp + Math.round(a.maxHp * 0.2), 0, a.maxHp); a.acted = false; a.moved = false; });
+        if (!battle.getSelected() && allies[0]) battle.selectedId = allies[0].id;
         battle.log = `【战法·${t.name}】战鼓震天！全军重整旗鼓恢复兵力，并可再度行动！`;
         SGAudio.fanfare();
       } else if (t.id === 'white_cloak') {
@@ -5973,6 +6018,7 @@ window.SGCombat = (() => {
           total += d;
         });
         allies.forEach(a => { a.acted = false; a.moved = false; });
+        if (!battle.getSelected() && allies[0]) battle.selectedId = allies[0].id;
         battle.log = `【战法·${t.name}】白衣奇兵暗渡突袭，敌军大乱折损 ${total} 兵马，我军全员乘胜再动！`;
         SGAudio.fanfare();
       } else if (t.id === 'taiping_art') {
@@ -7501,7 +7547,7 @@ window.SGUI = (() => {
             return `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:var(--paper);border-radius:8px;border-left:4px solid ${r.fac.color};">
               <div>
-                <div style="font-weight:700;font-size:14px;">${i + 1}. ${esc(r.fac.name)} <span class="pill">${r.cities.length} 城</span> ${allied ? '<span class="pill jade">已结盟</span>' : ''}</div>
+                <div style="font-weight:700;font-size:14px;">${i + 1}. ${esc(r.fac.name)} <span class="pill">${r.cities.length} 城</span> ${allied ? '<span class="pill pill-jade">已结盟</span>' : ''}</div>
                 <div style="font-size:12px;color:var(--ink-faint);margin-top:2px;">领地：${r.cities.join('、')}</div>
               </div>
               <div style="text-align:right;font-size:12px;white-space:nowrap;">
@@ -7596,9 +7642,18 @@ window.SGUI = (() => {
         // 高阶官职（太守/诸侯）：治城施政 & 诸侯外交（合纵同盟 / 孤城劝降）
         if (p.rank >= 6 || p.faction === 'player') {
           const ownCitiesCnt = Object.values(s.cities).filter(c => c.faction === p.faction).length;
-          const otherFacs = Object.values(s.factions).filter(f =>
-            f.id !== p.faction && f.id !== 'player' && Object.values(s.cities).some(c => c.faction === f.id)
-          );
+          const otherFacs = Object.values(s.factions)
+            .filter(f => f.id !== p.faction && f.id !== 'player' && Object.values(s.cities).some(c => c.faction === f.id))
+            .map(f => ({
+              fac: f,
+              cnt: Object.values(s.cities).filter(c => c.faction === f.id).length,
+              allied: SGEngine.isAlliedWith(p.faction, f.id)
+            }))
+            .sort((a, b) => {
+              const sa = (a.cnt === 1 && ownCitiesCnt >= 3) ? 1 : 0;
+              const sb = (b.cnt === 1 && ownCitiesCnt >= 3) ? 1 : 0;
+              return sb - sa || (b.allied ? 1 : 0) - (a.allied ? 1 : 0) || b.cnt - a.cnt;
+            });
           sections.push(`
             <div class="card" style="border-color:var(--gold);background:#fffcf4;">
               <div class="card-title">太守诸侯特权 · 施政与合纵外交</div>
@@ -7608,17 +7663,15 @@ window.SGUI = (() => {
               ${otherFacs.length ? `
                 <div style="font-size:12px;color:var(--ink-soft);margin-bottom:6px;">遣使外交（缔结 12 月同盟 250 贯 · 对方仅余孤城且我方 ≥ 3 城可舌战劝降）：</div>
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                  ${otherFacs.slice(0, 5).map(of => {
-                    const cnt = Object.values(s.cities).filter(c => c.faction === of.id).length;
-                    const allied = SGEngine.isAlliedWith(p.faction, of.id);
+                  ${otherFacs.map(({ fac: of, cnt, allied }) => {
                     const canSurrender = cnt === 1 && ownCitiesCnt >= 3;
                     return `
                       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--paper);padding:7px 9px;border-radius:8px;">
-                        <span style="font-size:12.5px;font-weight:700;">
+                        <span style="font-size:12.5px;font-weight:700;min-width:0;">
                           <span class="faction-dot" style="background:${of.color};"></span> ${esc(of.name)}（${cnt}城）
                           ${allied ? `<span class="pill pill-jade">已结盟</span>` : ''}
                         </span>
-                        <div style="display:flex;gap:5px;">
+                        <div style="display:flex;gap:5px;flex-shrink:0;">
                           ${!allied ? `<button class="btn btn-sm btn-gold" data-action="diplo-ally" data-fid="${of.id}" ${p.gold < 250 ? 'disabled' : ''}>结盟</button>` : ''}
                           ${canSurrender ? `<button class="btn btn-sm btn-primary" data-action="diplo-surrender" data-fid="${of.id}">劝降</button>` : ''}
                         </div>
@@ -7626,24 +7679,29 @@ window.SGUI = (() => {
                     `;
                   }).join('')}
                 </div>
-              ` : ''}
+              ` : `<div style="font-size:12px;color:var(--jade);font-weight:700;">海内一统，天下已无敌对诸侯！</div>`}
             </div>
           `);
         }
 
         // 出兵攻城（偏将以上可请缨，太守/诸侯亲自指挥）
-        if (p.rank >= 2 && adjEnemies.length) {
+        const adjAllies = SGEngine.getNeighbors(city.id)
+          .map(n => s.cities[n.id])
+          .filter(c => c.faction !== (p.faction || 'player') && SGEngine.isAlliedWith(p.faction, c.faction));
+        if (p.rank >= 2 && (adjEnemies.length || adjAllies.length)) {
           sections.push(`
             <div class="card">
               <div class="card-title">军议出征 · 战棋合战</div>
-              <p style="font-size:12px;color:var(--ink-soft);margin:0 0 8px;">你已身居【${SGEngine.getRankInfo().title}】，可统帅大军攻打接壤敌城，破城即获海量功勋与地盘！</p>
-              <div style="display:flex;flex-wrap:wrap;gap:7px;">
-                ${adjEnemies.map(ec => `
-                  <button class="btn btn-sm btn-primary" data-action="start-battle" data-city="${ec.id}">
-                    攻打 ${esc(ec.name)}（${esc(stateFaction(ec.faction).short)} · 守军${ec.troops}）
-                  </button>
-                `).join('')}
-              </div>
+              ${adjEnemies.length ? `
+                <p style="font-size:12px;color:var(--ink-soft);margin:0 0 8px;">你已身居【${SGEngine.getRankInfo().title}】，可统帅大军攻打接壤敌城，破城即获海量功勋与地盘！</p>
+                <div style="display:flex;flex-wrap:wrap;gap:7px;">
+                  ${adjEnemies.map(ec => `
+                    <button class="btn btn-sm btn-primary" data-action="start-battle" data-city="${ec.id}">
+                      攻打 ${esc(ec.name)}（${esc(stateFaction(ec.faction).short)} · 守军${ec.troops}）
+                    </button>
+                  `).join('')}
+                </div>
+              ` : `<p style="font-size:12px;color:var(--jade);margin:0;">接壤邻城（${adjAllies.map(c => esc(c.name)).join('、')}）皆属攻守同盟，盟约期内互不犯境。</p>`}
             </div>
           `);
         }
@@ -7809,8 +7867,8 @@ window.SGUI = (() => {
         </div>
         ${sub === 'hall' ? `
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button class="btn btn-gold" data-action="tavern-drink">把酒小憩（25贯·回体·商情）</button>
-            <button class="btn btn-jade" data-action="tavern-treat">宴请豪杰（90贯·全城亲密+8）</button>
+            <button class="btn btn-gold" data-action="tavern-drink">把酒小憩（25贯·回体）</button>
+            <button class="btn btn-jade" data-action="tavern-treat">宴请豪杰（90贯·全城+8）</button>
           </div>
           <button class="btn btn-primary btn-block" data-action="tavern-rumor" ${remainingStories === 0 ? 'disabled' : ''}>
             ★ 打探天下风云奇闻（40贯 · 触发分支剧情 · 余 ${remainingStories} 段）
@@ -8390,23 +8448,24 @@ window.SGUI = (() => {
   /* ========================================================================
      9. 主渲染入口 & 动画驱动
      ======================================================================== */
-  let lastRenderTab = null;
-  let lastRenderModalType = null;
+  let lastRenderStageKey = null;
+  let lastRenderModalKey = null;
 
   function render() {
     const s = SGEngine.getState();
     if (!s) {
-      lastRenderTab = null;
-      lastRenderModalType = null;
+      lastRenderStageKey = null;
+      lastRenderModalKey = null;
       renderTitleScreen();
       return;
     }
 
-    // 保留同页与同弹窗滚动位置，避免手机点按操作时滚回顶部
+    // 保留同页与同弹窗滚动位置，切换子页签或更换名将弹窗时自动回到顶部
     const prevStageScroll = app.querySelector('.stage-scroll')?.scrollTop || 0;
     const prevModalScroll = app.querySelector('.modal-body')?.scrollTop || 0;
     const prevSidebarScroll = app.querySelector('.desktop-sidebar')?.scrollTop || 0;
-    const curModalType = ui.modal ? ui.modal.type : null;
+    const curStageKey = ui.tab + ':' + (ui.tab === 'profile' ? ui.profileTab : ui.tab === 'heroes' ? ui.heroFilter : '');
+    const curModalKey = ui.modal ? `${ui.modal.type}:${ui.modal.subTab || ui.modal.heroId || ''}` : null;
 
     let stageHtml = '';
     if (ui.tab === 'town') stageHtml = renderTownView(s);
@@ -8445,18 +8504,18 @@ window.SGUI = (() => {
       ${renderModal(s)}
     `;
 
-    if (lastRenderTab === ui.tab) {
+    if (lastRenderStageKey === curStageKey) {
       const stEl = app.querySelector('.stage-scroll');
       if (stEl) stEl.scrollTop = prevStageScroll;
     }
     const sbEl = app.querySelector('.desktop-sidebar');
     if (sbEl) sbEl.scrollTop = prevSidebarScroll;
-    if (curModalType && lastRenderModalType === curModalType) {
+    if (curModalKey && lastRenderModalKey === curModalKey) {
       const mbEl = app.querySelector('.modal-body');
       if (mbEl) mbEl.scrollTop = prevModalScroll;
     }
-    lastRenderTab = ui.tab;
-    lastRenderModalType = curModalType;
+    lastRenderStageKey = curStageKey;
+    lastRenderModalKey = curModalKey;
 
     if (ui.modal && ui.modal.type === 'timing' && !ui.modal.done) {
       startTimingLoop();
@@ -8583,9 +8642,12 @@ window.SGUI = (() => {
     }
     if (act === 'load-save') {
       if (SGEngine.loadSlot(el.dataset.key)) {
-        closeModal();
+        const ns = SGEngine.getState();
         ui.tab = 'town';
+        ui.selectedMapCity = ns?.player?.city || null;
+        ui.selectedLandmarkId = null;
         ui.diceResult = null;
+        closeModal();
         showToast('已读取卷宗进度！');
       }
       return;
@@ -8642,6 +8704,11 @@ window.SGUI = (() => {
     if (act === 'import-save') {
       const box = document.getElementById('save-code-box');
       if (box && SGEngine.importSaveString(box.value)) {
+        const ns = SGEngine.getState();
+        ui.tab = 'town';
+        ui.selectedMapCity = ns?.player?.city || null;
+        ui.selectedLandmarkId = null;
+        ui.diceResult = null;
         closeModal();
         showToast('导入存档成功！');
       } else {
@@ -8888,6 +8955,7 @@ window.SGUI = (() => {
     }
     if (act === 'develop-city') {
       const res = SGEngine.developOwnCity();
+      if (res.ok && ui.modal) delete ui.modal.missions;
       showToast(res.msg);
       return;
     }
@@ -8925,6 +8993,8 @@ window.SGUI = (() => {
       const fac = s.factions[fid];
       if (!fac || !p.faction || fid === p.faction) return;
       if (p.hp < 15) { showToast('体力不足 15，请先休整！'); return; }
+      const ownCities = Object.values(s.cities).filter(c => c.faction === p.faction);
+      if (ownCities.length < 3) { showToast('需我方坐拥至少 3 座城池方可遣使劝降！'); return; }
       const tCities = Object.values(s.cities).filter(c => c.faction === fid);
       if (tCities.length !== 1) { showToast('仅当对方仅剩 1 座孤城时方可劝降！'); return; }
       const eff = SGEngine.getEffectiveStats();
@@ -9066,6 +9136,11 @@ window.SGUI = (() => {
     }
     if (act === 'map-select') {
       ui.selectedMapCity = el.dataset.id;
+      if (ui.mapMode === 'landmarks') {
+        const lm = SGData.LANDMARKS.find(l => l.cityId === el.dataset.id);
+        if (lm) ui.selectedLandmarkId = lm.id;
+        else ui.mapMode = 'factions';
+      }
       SGAudio.click();
       render();
       return;
@@ -9198,6 +9273,9 @@ window.SGUI = (() => {
             p.hp = Math.max(10, p.hp - 20);
             showToast(`不敌匪众，遗失 ${ev.toll} 贯`);
           }
+          SGEngine.checkCareerPromotion();
+          SGEngine.checkAchievements();
+          SGEngine.autoSave();
           closeModal();
         }
       });
@@ -9208,6 +9286,7 @@ window.SGUI = (() => {
       const toll = ui.modal.event.toll;
       p.gold = Math.max(0, p.gold - toll);
       SGEngine.addLog(`行路遇匪，交出 ${toll} 贯买路钱脱身。`, false);
+      SGEngine.autoSave();
       showToast(`破财消灾，花费 ${toll} 贯`);
       closeModal();
       return;
@@ -9222,6 +9301,7 @@ window.SGUI = (() => {
       const tot = prev.qty + ev.qty;
       p.cargo[ev.good.id] = { qty: tot, avgCost: Math.round((prev.qty * prev.avgCost + cost) / tot) };
       SGAudio.coin();
+      SGEngine.autoSave();
       showToast(`低价购得 ${ev.qty} 件【${ev.good.name}】！`);
       closeModal();
       return;
@@ -9233,6 +9313,9 @@ window.SGUI = (() => {
       const fg = SGEngine.addFame(25);
       SGEngine.gainSkillXp('etiquette', 30);
       SGEngine.addLog(`途中施舍流民 ${cost} 贯，乡野传颂你的仁名（名望+${fg}）。`, false);
+      SGEngine.checkCareerPromotion();
+      SGEngine.checkAchievements();
+      SGEngine.autoSave();
       showToast(`仁德播扬！名望+${fg}`);
       closeModal();
       return;
@@ -9242,6 +9325,8 @@ window.SGUI = (() => {
       if (h) {
         h.affinity = Math.min(100, h.affinity + 15);
         SGEngine.checkHeroCardUnlock(h);
+        SGEngine.checkCareerPromotion();
+        SGEngine.autoSave();
         showToast(`与【${h.name}】把酒相逢，亲密+15！`);
       }
       closeModal();

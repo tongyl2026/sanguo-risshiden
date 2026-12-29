@@ -489,6 +489,7 @@ window.SGCombat = (() => {
 
       if (t.id === 'rally_drum') {
         allies.forEach(a => { a.hp = clamp(a.hp + Math.round(a.maxHp * 0.2), 0, a.maxHp); a.acted = false; a.moved = false; });
+        if (!battle.getSelected() && allies[0]) battle.selectedId = allies[0].id;
         battle.log = `【战法·${t.name}】战鼓震天！全军重整旗鼓恢复兵力，并可再度行动！`;
         SGAudio.fanfare();
       } else if (t.id === 'white_cloak') {
@@ -499,6 +500,7 @@ window.SGCombat = (() => {
           total += d;
         });
         allies.forEach(a => { a.acted = false; a.moved = false; });
+        if (!battle.getSelected() && allies[0]) battle.selectedId = allies[0].id;
         battle.log = `【战法·${t.name}】白衣奇兵暗渡突袭，敌军大乱折损 ${total} 兵马，我军全员乘胜再动！`;
         SGAudio.fanfare();
       } else if (t.id === 'taiping_art') {
