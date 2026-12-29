@@ -1,12 +1,46 @@
 /* ==========================================================================
-   三国立志传 · 风云录 V2.0 — 历史剧本、48位名将、分支剧情与列传数据 (js/data.js)
+   三国立志传 · 风云录 V3.0 — 4大剧本、50位名将、工坊流派、名胜古迹与16段分支剧情 (js/data.js)
    ========================================================================== */
 
 window.SGData = (() => {
   const SEASONS = ['春', '夏', '秋', '冬'];
 
-  // 三大历史剧本年代（仿太阁多剧本开局）
+  // 四大历史剧本年代（仿太阁多剧本开局）
   const SCENARIOS = [
+    {
+      id: 'sc_184',
+      year: 184,
+      month: 2,
+      name: '184年 · 黄巾起义',
+      tag: '乱世伊始 · 群英初露',
+      desc: '中平元年，天公将军张角振臂高呼“苍天已死，黄天当立”席卷中原！刘关张桃园结义，曹操孙坚初露锋芒，乱世序幕由此揭开！',
+      cityOverrides: {
+        beiping:  { faction: 'shu',      governor: 'liubei',    troops: 7600 },
+        yecheng:  { faction: 'yellow',   governor: 'zhangjiao', troops: 15200 },
+        xuchang:  { faction: 'yellow',   governor: 'zhangjiao', troops: 11800 },
+        xiapi:    { faction: 'yellow',   governor: 'zhangjiao', troops: 9800 },
+        luoyang:  { faction: 'wei',      governor: 'caocao',    troops: 14500 },
+        changan:  { faction: 'dong',     governor: 'dongzhuo',  troops: 11500 },
+        shouchun: { faction: 'wu',       governor: 'sunjian',   troops: 9600 },
+        jianye:   { faction: 'wu',       governor: 'sunjian',   troops: 12200 },
+        xiangyang:{ faction: 'liubiao',  governor: 'liubiao',   troops: 9800 },
+        jiangling:{ faction: 'liubiao',  governor: 'huangzhong',troops: 8600 },
+        hanzhong: { faction: 'liuzhang', governor: 'machao',    troops: 7600 },
+        chengdu:  { faction: 'liuzhang', governor: 'liuzhang',  troops: 11000 }
+      },
+      heroOverrides: {
+        zhangjiao:{ faction: 'yellow', city: 'yecheng',   rank: 8 },
+        sunjian:  { faction: 'wu',     city: 'jianye',    rank: 8 },
+        sunce:    { faction: 'wu',     city: 'jianye',    rank: 3 },
+        caocao:   { faction: 'wei',    city: 'luoyang',   rank: 7 },
+        liubei:   { faction: 'shu',    city: 'beiping',   rank: 5 },
+        guanyu:   { faction: 'shu',    city: 'beiping',   rank: 4 },
+        zhangfei: { faction: 'shu',    city: 'beiping',   rank: 4 },
+        yuanshao: { faction: 'wei',    city: 'luoyang',   rank: 6 },
+        lubu:     { faction: null,     city: 'changan',   rank: 0 },
+        dongzhuo: { faction: 'dong',   city: 'changan',   rank: 7 }
+      }
+    },
     {
       id: 'sc_190',
       year: 190,
@@ -168,6 +202,7 @@ window.SGData = (() => {
     liubiao:  { id: 'liubiao',  name: '刘表军', short: '表', leaderId: 'liubiao',    color: '#366570', tint: '#d9ebef', motto: '坐镇荆襄，静观中原变局' },
     liuzhang: { id: 'liuzhang', name: '刘璋军', short: '璋', leaderId: 'liuzhang',   color: '#6b652e', tint: '#eeecd7', motto: '天府沃野，保境安民' },
     gongsun:  { id: 'gongsun',  name: '公孙军', short: '公', leaderId: 'gongsunzan', color: '#4d5d6e', tint: '#e1e7ed', motto: '白马义从，威震幽燕' },
+    yellow:   { id: 'yellow',   name: '黄巾军', short: '黄', leaderId: 'zhangjiao',  color: '#a87d1a', tint: '#f7efd2', motto: '苍天已死，黄天当立，岁在甲子，天下大吉！' },
     player:   { id: 'player',   name: '义军',   short: '义', leaderId: 'player',     color: '#b5231b', tint: '#fce2df', motto: '布衣起势，再造山河' }
   };
 
@@ -300,10 +335,11 @@ window.SGData = (() => {
     { id: 'shu_silk',  name: '蜀锦云霞', basePrice: 195, unit: '匹', desc: '天下第一织锦，运抵洛阳千金难买' }
   ];
 
-  // 随身消耗丹药（医馆/配偶可得，随时服用无需消耗天数）
+  // 随身消耗丹药（医馆/配偶/自宅炼丹可得，随时服用无需消耗天数）
   const CONSUMABLES = {
-    jinchuang: { id: 'jinchuang', name: '秘传金疮药', price: 65, hp: 48, desc: '即刻恢复 48 点体力，不耗天数。' },
-    xingjun:   { id: 'xingjun',   name: '青囊行军散', price: 110, hp: 90, desc: '华佗古方，瞬间恢复 90 点体力！' }
+    jinchuang: { id: 'jinchuang', name: '秘传金疮药', price: 65,  hp: 48, desc: '即刻恢复 48 点体力，不耗天数。' },
+    xingjun:   { id: 'xingjun',   name: '青囊行军散', price: 110, hp: 90, desc: '华佗古方，瞬间恢复 90 点体力！' },
+    huandan:   { id: 'huandan',   name: '九转还魂丹', price: 0,   hp: 150, permHp: 5, permStat: 1, shopHidden: true, desc: '医馆炼丹奇药：体力全满，体力上限永久+5，并随机永久提升1点基础五维！' }
   };
 
   const TREASURES = [
@@ -331,6 +367,8 @@ window.SGData = (() => {
     snake_spear:   { id: 'snake_spear',   mode: 'duel',   name: '七探盘蛇', cost: 40, power: 1.75, effect: 'pierce', desc: '枪势连环，无视架招造成重创' },
     seven_entries: { id: 'seven_entries', mode: 'duel',   name: '七进七出', cost: 42, power: 1.88, effect: 'drain',  desc: '长坂神威，破敌防势并回涌大量气血' },
     azure_slash:   { id: 'azure_slash',   mode: 'duel',   name: '青龙偃月', cost: 45, power: 1.95, effect: 'heavy',  desc: '刀气如虹，摧枯拉朽的一击' },
+    single_blade:  { id: 'single_blade',  mode: 'duel',   name: '单刀赴会', cost: 42, power: 2.02, effect: 'pierce', desc: '凛然临江、一刀破甲，无视架招造成致命重创' },
+    tiger_roar:    { id: 'tiger_roar',    mode: 'duel',   name: '猛虎破军', cost: 38, power: 1.82, effect: 'heavy',  desc: '江东猛虎怒斩千军，刚猛无匹' },
     roar_bridge:   { id: 'roar_bridge',   mode: 'duel',   name: '当阳怒吼', cost: 35, power: 1.45, effect: 'stun',   desc: '声震山岳，削减敌方斗志并造成伤害' },
     musou_dance:   { id: 'musou_dance',   mode: 'duel',   name: '无双乱舞', cost: 50, power: 2.15, effect: 'heavy',  desc: '鬼神莫当之连斩，天下无双' },
     tyrant_strike: { id: 'tyrant_strike', mode: 'duel',   name: '小霸王击', cost: 38, power: 1.68, effect: 'drain',  desc: '霸气贯注，重创对手并提振自身气血' },
@@ -343,6 +381,7 @@ window.SGData = (() => {
     calm_lute:     { id: 'calm_lute',     mode: 'debate', name: '抚琴定心', cost: 30, power: 1.3,  desc: '稳固心神，大幅回复己方论势' },
     // 合战战法
     fire_attack:   { id: 'fire_attack',   mode: 'battle', name: '连环火计', cost: 35, power: 1.7,  desc: '借风纵火，大破敌军全阵兵力' },
+    taiping_art:   { id: 'taiping_art',   mode: 'battle', name: '太平天雷', cost: 36, power: 1.92, desc: '借《太平要术》呼风唤雷，天火雷霆席卷敌方全阵！' },
     white_cloak:   { id: 'white_cloak',   mode: 'battle', name: '白衣奇袭', cost: 32, power: 1.85, desc: '奇兵暗渡突袭敌阵，重创敌全军并令我军再动！' },
     iron_charge:   { id: 'iron_charge',   mode: 'battle', name: '铁骑突击', cost: 30, power: 1.55, desc: '全军突进，重创正前方敌阵' },
     arrow_volley:  { id: 'arrow_volley',  mode: 'battle', name: '百步齐射', cost: 28, power: 1.45, desc: '箭雨覆盖敌全军，不遭反击' },
@@ -357,11 +396,13 @@ window.SGData = (() => {
     benevolent:{ name: '仁厚', likes: ['book', 'art', 'mount'] }
   };
 
-  // 48位经典三国名将、谋士、奇人与乱世红颜
+  // 50位经典三国名将、谋士、奇人与乱世红颜
   const HEROES = [
     { id: 'caocao',     name: '曹操', zi: '孟德', faction: 'wei',      city: 'xuchang',  rank: 8, lead: 97, war: 76, int: 93, pol: 95, charm: 94, pers: 'ambitious', motif: 'crown',  skills: { tactics: 4, rhetoric: 4, etiquette: 3, martial: 2, cavalry: 3 }, tech: 'iron_charge',   quote: '设使天下无有孤，不知当几人称帝，几人称王！' },
     { id: 'liubei',     name: '刘备', zi: '玄德', faction: 'shu',      city: 'xiapi',    rank: 8, lead: 84, war: 78, int: 78, pol: 82, charm: 99, pers: 'benevolent',motif: 'crown',  skills: { etiquette: 4, rhetoric: 3, martial: 2, farming: 3 }, tech: 'rally_drum',    quote: '勿以恶小而为之，勿以善小而不为。' },
     { id: 'sunce',      name: '孙策', zi: '伯符', faction: 'wu',       city: 'jianye',   rank: 8, lead: 92, war: 93, int: 74, pol: 72, charm: 93, pers: 'heroic',    motif: 'crown',  skills: { martial: 4, cavalry: 4, tactics: 3, etiquette: 2 }, tech: 'tyrant_strike', quote: '吾得江东英杰，足以横行天下！' },
+    { id: 'sunjian',    name: '孙坚', zi: '文台', faction: 'wu',       city: 'jianye',   rank: 7, lead: 93, war: 92, int: 76, pol: 74, charm: 88, pers: 'heroic',    motif: 'blade',  skills: { martial: 4, cavalry: 3, tactics: 3, archery: 3 }, tech: 'tiger_roar',    quote: '江东猛虎在此，董贼休想安枕！' },
+    { id: 'zhangjiao',  name: '张角', zi: '贤良', faction: null,       city: 'yecheng',  rank: 0, lead: 85, war: 52, int: 92, pol: 76, charm: 95, pers: 'ambitious', motif: 'herb',   skills: { medicine: 4, tactics: 4, rhetoric: 4, etiquette: 3 }, tech: 'taiping_art', quote: '苍天已死，黄天当立，岁在甲子，天下大吉！' },
     { id: 'yuanshao',   name: '袁绍', zi: '本初', faction: 'yuan',     city: 'yecheng',  rank: 8, lead: 81, war: 69, int: 72, pol: 78, charm: 89, pers: 'ambitious', motif: 'crown',  skills: { etiquette: 4, tactics: 2, farming: 3 }, tech: 'rally_drum',    quote: '吾家四世三公，岂惧区区曹阿瞒！' },
     { id: 'dongzhuo',   name: '董卓', zi: '仲颖', faction: 'dong',     city: 'luoyang',  rank: 8, lead: 82, war: 87, int: 65, pol: 52, charm: 48, pers: 'ambitious', motif: 'crown',  skills: { cavalry: 4, martial: 3, espionage: 2 }, tech: 'iron_charge',   quote: '顺我者昌，逆我者亡！' },
     { id: 'lubu',       name: '吕布', zi: '奉先', faction: 'lu',       city: 'shouchun', rank: 8, lead: 88, war: 100,int: 42, pol: 36, charm: 66, pers: 'heroic',    motif: 'halberd',skills: { martial: 4, cavalry: 4, archery: 4 }, tech: 'musou_dance',   quote: '方天画戟在此，谁敢与我一战！' },
@@ -719,21 +760,229 @@ window.SGData = (() => {
         { label: '求问天下兴亡天机', sub: '智谋+4、政治+3、兵法经验+60', effect: 'zuoci_int' },
         { label: '求赐招财纳福之法', sub: '天降偏财 500 贯，算术经验+60', effect: 'zuoci_gold' }
       ]
+    },
+    {
+      id: 'bev_taoyuan',
+      minYear: 184, minMonth: 2, maxYear: 192,
+      title: '桃园春色 · 三雄结义',
+      speakerId: 'liubei',
+      scene: '涿郡桃林 · 落英缤纷',
+      body: '春日桃林下，三位气宇轩昂的豪杰正摆案焚香、誓同生死。长耳汉子刘备见你路过，朗声相邀：“天下将乱，义士何不共饮此杯！”',
+      choices: [
+        { label: '欣然把酒共话扶汉之志', sub: '刘备/关羽/张飞亲密各+22，名望+40', effect: 'taoyuan_drink' },
+        { label: '慷慨解囊 200 贯资助义军', sub: '刘关张亲密+30，获赠【百炼环首刀】与名望+55', effect: 'taoyuan_fund' },
+        { label: '与黑面大汉张飞切磋助兴！', sub: '单挑张飞（胜得武勇+3、赏钱 300 贯、张飞亲密+25）', effect: 'taoyuan_duel' }
+      ]
+    },
+    {
+      id: 'bev_qiandao',
+      minYear: 184, minMonth: 8, maxYear: 192,
+      title: '七星宝刀 · 刺董风云',
+      speakerId: 'caocao',
+      scene: '洛阳相府 · 暗藏杀机',
+      body: '曹操怀揣王允所赠七星宝刀入相府行刺未遂，借“献刀”脱身而出，西凉铁骑正满城搜捕！你在暗巷正撞见疾驰而来的曹操！',
+      choices: [
+        { label: '暗中掩护曹操出城逃生', sub: '曹操亲密+28，获谢银 360 贯、名望+45', effect: 'qiandao_help' },
+        { label: '挺身舌战稳住追兵谋士', sub: '舌战李儒（胜得智谋+3、谍报+65、名望+55）', effect: 'qiandao_debate' },
+        { label: '将踪迹暗报西凉府换赏', sub: '董卓/贾诩亲密+22，得重赏 460 贯', effect: 'qiandao_sell' }
+      ]
+    },
+    {
+      id: 'bev_sangu',
+      minYear: 193, minMonth: 1, maxYear: 218,
+      title: '雪夜隆中 · 三顾茅庐',
+      speakerId: 'zhugeliang',
+      scene: '隆中草庐 · 瑞雪初霁',
+      body: '隆冬大雪，卧龙岗草庐炊烟袅袅。刘备率关张冒雪伫立门阶之外，屋内隐隐传出高卧吟诗之声，千古名篇《隆中对》呼之欲出！',
+      choices: [
+        { label: '同立雪阶聆听《隆中对》', sub: '诸葛亮/刘备亲密+24，智谋+3，兵法经验+65', effect: 'sangu_listen' },
+        { label: '与茅庐高士对弈论道', sub: '舌战试炼（胜得【孙子兵法竹简】与名望+50）', effect: 'sangu_debate' },
+        { label: '造访后院向黄月英请教机巧', sub: '黄月英亲密+30，算术与开垦经验各+55', effect: 'sangu_yueying' }
+      ]
+    },
+    {
+      id: 'bev_changban',
+      minYear: 194, minMonth: 5, maxYear: 220,
+      title: '长坂雷鸣 · 孤胆救主',
+      speakerId: 'zhaoyun',
+      scene: '当阳长坂 · 烟尘蔽日',
+      body: '长坂坡上杀声震天，一员白袍银枪虎将怀抱幼主在曹军重围中往来冲杀，身后当阳桥上黑甲猛将横矛怒喝，惊退万军！',
+      choices: [
+        { label: '策马杀入重围助赵云断后！', sub: '单挑曹营虎将（胜得武勇+4、习得【七进七出】、赵云亲密+28）', effect: 'changban_fight' },
+        { label: '助张飞于林中系枝扬尘疑兵', sub: '张飞亲密+25，兵法经验+70，名望+50', effect: 'changban_bridge' },
+        { label: '护送受困百姓商队安全渡江', sub: '名望+65，得商民感恩赠银 480 贯', effect: 'changban_escort' }
+      ]
+    },
+    {
+      id: 'bev_ganlu',
+      minYear: 192, minMonth: 4, maxYear: 220,
+      title: '甘露寺招亲 · 江东佳话',
+      speakerId: 'sunshangxiang',
+      scene: '北固山巅 · 甘露华筵',
+      body: '江东吴国太于甘露寺大宴群英，名曰招亲实则试探天下豪杰气度。郡主孙尚香佩剑英姿飒爽，大乔小乔亦在帘后品评宾客！',
+      choices: [
+        { label: '登席赋诗演礼折服吴国太', sub: '孙尚香/大乔/小乔亲密各+22，魅力+3，名望+45', effect: 'ganlu_charm' },
+        { label: '与孙尚香场外较量武艺箭法', sub: '单挑孙尚香（胜得孙尚香亲密+32、弓术经验+75）', effect: 'ganlu_duel' },
+        { label: '借盛会暗通江东荆襄商路', sub: '净赚商利 520 贯，鲁肃亲密+22，算术经验+60', effect: 'ganlu_trade' }
+      ]
+    },
+    {
+      id: 'bev_dandao',
+      minYear: 195, minMonth: 6, maxYear: 220,
+      title: '单刀赴会 · 孤舟临江',
+      speakerId: 'guanyu',
+      scene: '陆口江亭 · 刀斧暗伏',
+      body: '江面轻舟一叶，美髯公关羽仅携青龙刀单刀赴江东鸿门宴！亭外伏兵蠢动，亭内鲁肃正色索讨荆州，千钧一发之际！',
+      choices: [
+        { label: '佩剑随关羽凛然共赴危宴', sub: '关羽亲密+28，习得单挑绝技【单刀赴会】，名望+65', effect: 'dandao_guan' },
+        { label: '助鲁肃以大义论据据理力争', sub: '舌战荆州使者（胜得鲁肃/周瑜亲密+25、赏钱 450 贯）', effect: 'dandao_lusu' },
+        { label: '借宴席居中调停广结南北英豪', sub: '本城名将全员亲密+15，礼法经验+70，名望+40', effect: 'dandao_peace' }
+      ]
+    },
+    {
+      id: 'bev_nanman',
+      minYear: 193, minMonth: 8, maxYear: 220,
+      title: '七擒孟获 · 南蛮奇遇',
+      speakerId: 'huangyueying',
+      scene: '西南边市 · 象鼓声声',
+      body: '南疆蛮王遣使携珍稀象牙、云梦奇药北来互市，却因傲慢无礼与边关守将起了争执。你见状上前周旋，欲化干戈为玉帛！',
+      choices: [
+        { label: '以德服人、舌战折服蛮使！', sub: '舌战南蛮大将（胜得统率+3、名望+75、赏钱 500 贯）', effect: 'nanman_debate' },
+        { label: '低价收买南疆秘药与奇珍', sub: '花 180 贯得【九转还魂丹×1】与云梦药材×4', effect: 'nanman_herb' },
+        { label: '赠以铁器农具教化南中', sub: '花 100 贯，魅力+4、开垦经验+75、名望+55', effect: 'nanman_teach' }
+      ]
+    },
+    {
+      id: 'bev_taiping',
+      minYear: 184, minMonth: 5, maxYear: 220,
+      title: '南华秘卷 · 太平要术',
+      speakerId: 'zhangjiao',
+      scene: '太行深谷 · 碧霞仙雾',
+      body: '入山寻幽之际，云雾间现一鹤发老仙自称“南华老仙”，手持三卷竹简笑道：“天道兴衰自有定数，此《太平要术》有缘者得之。”',
+      choices: [
+        { label: '潜心参悟呼风唤雷奇术', sub: '习得合战奇术【太平天雷】！智谋+3、名望+50', effect: 'taiping_thunder' },
+        { label: '求取青囊符水济世医方', sub: '医术经验+75，获【青囊行军散×2】且体力上限+10', effect: 'taiping_heal' },
+        { label: '谢绝仙术，立誓以人道定乱世', sub: '五维基础全+2，名望+45，心志大坚', effect: 'taiping_mortal' }
+      ]
     }
   ];
 
-  // 十大立志传奇成就图鉴
+  // 八大神州名胜古迹（仿太阁「名胜札」探索收集，每枚附带永久被动加成！）
+  const LANDMARKS = [
+    {
+      id: 'lm_longzhong', name: '隆中草庐', cityId: 'xiangyang', x: 462, y: 462,
+      perkLabel: '舌战初始才气 +15 · 智谋 +2',
+      perkKey: 'debateSpirit',
+      desc: '卧龙先生高卧躬耕之所，翠竹环绕、清泉绕石，登临其间顿觉胸襟豁然开朗。',
+      story: '你于草庐石碑前静思天下三分之势，恍闻松涛阵阵如孔明抚琴，灵台一片清明！'
+    },
+    {
+      id: 'lm_chibi', name: '赤壁古矶', cityId: 'jiangling', x: 588, y: 616,
+      perkLabel: '合战初始军势 +15 · 统率 +2',
+      perkKey: 'battlePts',
+      desc: '乱石穿空、惊涛拍岸，江岸赤壁巍然耸立，正乃决胜长江水战之千古奇观。',
+      story: '临江凭栏远眺，滚滚江水东逝，胸中顿生排兵布阵、火烧连营之雄略！'
+    },
+    {
+      id: 'lm_hulao', name: '虎牢雄关', cityId: 'luoyang', x: 556, y: 316,
+      perkLabel: '单挑初始斗志 +15 · 武勇 +2',
+      perkKey: 'duelSpirit',
+      desc: '一夫当关万夫莫开之天下险隘，残壁之上犹存群雄鏖战时的戟痕箭孔。',
+      story: '抚摸关墙上深逾寸许的画戟旧痕，你心中战意激荡，单挑临阵气势倍增！'
+    },
+    {
+      id: 'lm_jianmen', name: '剑门天险', cityId: 'hanzhong', x: 245, y: 522,
+      perkLabel: '体力上限永久 +15 · 城防体悟',
+      perkKey: 'maxHp',
+      desc: '蜀道难于上青天，两壁峭立如剑劈斧削，栈道凌空盘绕于云海苍松之间。',
+      story: '徒步攀越七十二盘云栈，筋骨历经险峰锤炼，气血愈发绵长浑厚！'
+    },
+    {
+      id: 'lm_tongque', name: '铜雀高台', cityId: 'yecheng', x: 672, y: 218,
+      perkLabel: '清谈拜访亲密 +25% · 魅力 +2',
+      perkKey: 'talkBonus',
+      desc: '临漳筑高台、雕梁画栋，建安文士常登台赋诗纵酒，风流冠绝一时。',
+      story: '登台挥毫题诗一首，满座名士击节叹赏，从此结交海内豪杰事半功倍！'
+    },
+    {
+      id: 'lm_taishan', name: '泰山封禅台', cityId: 'xiapi', x: 798, y: 342,
+      perkLabel: '各项名望获取 +20% · 礼法通达',
+      perkKey: 'fameBonus',
+      desc: '五岳独尊、历代帝王封禅告天之圣峰，云海日出壮阔苍茫。',
+      story: '立于玉皇顶观沧海日出，心中胸怀九州黎庶，声望自此如日中天！'
+    },
+    {
+      id: 'lm_baidi', name: '白帝托孤城', cityId: 'chengdu', x: 312, y: 604,
+      perkLabel: '跑商售货利润 +6% · 政务 +2',
+      perkKey: 'tradeBonus',
+      desc: '雄踞夔门瞿塘峡口，朝辞彩云之间，乃巴蜀通往荆楚水路商运第一咽喉。',
+      story: '俯瞰三峡千帆竞渡、百货流通，你洞悉南北水陆商脉奥妙，货殖利润大增！'
+    },
+    {
+      id: 'lm_jianchi', name: '姑苏剑池', cityId: 'jianye', x: 874, y: 576,
+      perkLabel: '大地图行军提速 +12% · 锻造品质提升',
+      perkKey: 'travelForge',
+      desc: '传闻吴王阖闾藏干将莫邪等三千名剑于幽谷碧潭之下，寒泉冽冽隐有龙吟。',
+      story: '引剑池寒泉淬刃洗锋，既悟江湖轻身疾行之法，亦得百炼铸兵之真诀！'
+    }
+  ];
+
+  // 四大太阁风「自宅工坊」副职业系统（个人宅邸可择一立业！）
+  const WORKSHOPS = {
+    forge: {
+      id: 'forge',
+      name: '神兵锻冶屋',
+      tag: '打铁铸兵 · 暴利珍宝',
+      cost: 350,
+      desc: '效仿太阁锻冶屋！耗铁料与盘缠亲自打造 2~5 品专属定制神兵，可自用装备、赠礼名将或高价售卖！',
+      actionLabel: '开炉铸兵（140贯 · 4日）',
+      perkText: '武艺与政务越高、且拥【姑苏剑池印札】时，极易锻出 5 品传世神锋！'
+    },
+    dojo_sect: {
+      id: 'dojo_sect',
+      name: '自创流派道场',
+      tag: '开宗立派 · 踢馆扬名',
+      cost: 350,
+      desc: '效仿太阁剑豪流派！创立专属武学流派、广收门下弟子收束脩，更能巡游九州「踢馆」挑战十二城武馆宗师！',
+      actionLabel: '招徒稽古（4日 · 增弟子与月俸）',
+      perkText: '每月每名弟子奉上 8 贯束脩，征服各城武馆扬名九州！'
+    },
+    teahouse: {
+      id: 'teahouse',
+      name: '风雅琴茶轩',
+      tag: '制器烹茶 · 名士雅集',
+      cost: 350,
+      desc: '效仿太阁茶人玩法！亲手烧制秘色茶器，并可举办【茶会雅集】一次宴请最多 3 位本城名将暴涨亲密！',
+      actionLabel: '举办茶会雅集（100贯 · 邀3人）',
+      perkText: '极速集齐名将印札、攻略红颜与请教绝世奥义的不二法门！'
+    },
+    clinic: {
+      id: 'clinic',
+      name: '青囊悬壶医馆',
+      tag: '炼丹制药 · 济世扬名',
+      cost: 350,
+      desc: '效仿太阁医师玩法！自采药草批量炼制金疮药、行军散，更有几率炼成永久增属性的【九转还魂丹】，并可悬壶义诊！',
+      actionLabel: '开炉炼丹（80贯 · 3日）',
+      perkText: '医术越高越易出产珍稀【九转还魂丹】（永久+5上限与+1基础五维）！'
+    }
+  };
+
+  // 十四大立志传奇成就图鉴
   const ACHIEVEMENTS = [
-    { id: 'unify',      name: '千古一统', desc: '所领势力统一神州全部 12 座名城' },
-    { id: 'lord',       name: '乱世诸侯', desc: '揭竿自立或以财起兵，开创属于自己的势力' },
-    { id: 'tycoon',     name: '富甲九州', desc: '晋升【天下巨贾】或拥有 3 间以上自营商栈' },
-    { id: 'duelist',    name: '无双武魁', desc: '赢得春季英雄演武大会冠军，或单挑连胜 8 场' },
-    { id: 'debater',    name: '舌战群儒', desc: '赢得秋季名士清谈大会冠军，或舌战连胜 8 场' },
-    { id: 'collector',  name: '名将伯乐', desc: '收集 10 枚以上三国名将印札' },
-    { id: 'romance',    name: '佳偶天成', desc: '与乱世红颜缔结良缘，共筑乱世爱巢' },
-    { id: 'brotherhood',name: '桃园结义', desc: '与 2 位以上名将义结金兰并携手出征' },
-    { id: 'master',     name: '艺压当世', desc: '至少 3 项太阁技艺修炼至【皆传】境界' },
-    { id: 'legend',     name: '列传圆满', desc: '完成主角全部三章个人列传主线' }
+    { id: 'unify',       name: '千古一统', desc: '所领势力统一神州全部 12 座名城' },
+    { id: 'lord',        name: '乱世诸侯', desc: '揭竿自立或以财起兵，开创属于自己的势力' },
+    { id: 'tycoon',      name: '富甲九州', desc: '晋升【天下巨贾】或拥有 3 间以上自营商栈' },
+    { id: 'duelist',     name: '无双武魁', desc: '赢得春季英雄演武大会冠军，或单挑连胜 8 场' },
+    { id: 'debater',     name: '舌战群儒', desc: '赢得秋季名士清谈大会冠军，或舌战连胜 8 场' },
+    { id: 'collector',   name: '名将伯乐', desc: '收集 10 枚以上三国名将印札' },
+    { id: 'romance',     name: '佳偶天成', desc: '与乱世红颜缔结良缘，共筑乱世爱巢' },
+    { id: 'brotherhood', name: '桃园结义', desc: '与 2 位以上名将义结金兰并携手出征' },
+    { id: 'master',      name: '艺压当世', desc: '至少 3 项太阁技艺修炼至【皆传】境界' },
+    { id: 'legend',      name: '列传圆满', desc: '完成主角全部三章个人列传主线' },
+    { id: 'sect_master', name: '开宗立派', desc: '创立自创流派道场，并踢馆征服至少 3 座名城武馆' },
+    { id: 'master_smith',name: '鬼斧神工', desc: '于自宅工坊锻造出 4 品以上神兵，或炼成九转还魂丹' },
+    { id: 'traveler',    name: '名胜遍九州', desc: '游历四方收集至少 5 枚神州名胜古迹印札' },
+    { id: 'gambler',     name: '骰场风云', desc: '在醉月酒肆骰宝中累计净赢 400 贯或压中一次豹子' }
   ];
 
   const MISSIONS = [
@@ -757,6 +1006,7 @@ window.SGData = (() => {
   ];
 
   const HIST_EVENTS = [
+    { year: 184, month: 4,  id: 'ev_yellow',   title: '黄巾席卷八州',   body: '太平道三十六方同时起事，朝廷颁诏准许各地招募义军平乱，商路紧俏、英雄辈出！', effect: 'war_boom' },
     { year: 190, month: 6,  id: 'ev_hulao',    title: '虎牢关大战传闻', body: '关东诸侯会盟讨董，吕布独战天下豪杰，洛阳烽火冲天，各路粮草与兵器价格大涨！', effect: 'war_boom' },
     { year: 191, month: 3,  id: 'ev_changan',  title: '迁都长安风波',   body: '西凉军挟百官西迁长安，中原群雄各自扩充地盘，商路格局大变。', effect: 'trade_shift' },
     { year: 192, month: 5,  id: 'ev_bumper',   title: '江南丰稔大熟',   body: '今岁风调雨顺，江南稻麦丰收，茶丝产量大增，天下商贾竞相南下。', effect: 'harvest' },
@@ -782,6 +1032,8 @@ window.SGData = (() => {
     PRESETS,
     STORY_ARCS,
     BRANCHING_EVENTS,
+    LANDMARKS,
+    WORKSHOPS,
     ACHIEVEMENTS,
     MISSIONS,
     BOUNTIES,

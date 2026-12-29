@@ -1,5 +1,5 @@
 /* ==========================================================================
-   三国立志传 · 风云录 V2.0 — 核心模拟引擎（列传、分支剧情、副将、姻缘、商栈、大会）
+   三国立志传 · 风云录 V3.0 — 核心模拟引擎（4剧本、工坊流派、名胜古迹、骰宝、外交与16段分支剧情）
    ========================================================================== */
 
 window.SGEngine = (() => {
@@ -21,6 +21,10 @@ window.SGEngine = (() => {
     return SGData.SEASONS[Math.floor((s.month - 1) / 3)];
   }
 
+  function getAbsMonth(s = state) {
+    return s.year * 12 + s.month;
+  }
+
   function addLog(text, major = false) {
     if (!state) return;
     state.logs.unshift({
@@ -31,7 +35,31 @@ window.SGEngine = (() => {
     if (state.logs.length > 80) state.logs.length = 80;
   }
 
-  // 兼容旧版存档：补全 V2.0 新增字段
+  function getTreasureById(tid, s = state) {
+    if (!tid) return null;
+    return SGData.TREASURES.find(x => x.id === tid) || (s && s.customTreasures && s.customTreasures[tid]) || null;
+  }
+
+  function hasLandmark(id, s = state) {
+    return !!(s && s.player && Array.isArray(s.player.landmarks) && s.player.landmarks.includes(id));
+  }
+
+  function addFame(amount) {
+    if (!state || !amount) return 0;
+    const real = Math.round(amount * (hasLandmark('lm_taishan') ? 1.2 : 1.0));
+    state.player.fame += real;
+    return real;
+  }
+
+  function getCombatInitBonuses() {
+    return {
+      duelSpirit: hasLandmark('lm_hulao') ? 45 : 30,
+      debateSpirit: hasLandmark('lm_longzhong') ? 45 : 30,
+      battlePts: hasLandmark('lm_chibi') ? 55 : 40
+    };
+  }
+
+  // 兼容旧版存档：补全 V2.0 与 V3.0 新增字段
   function ensureV2Fields(s) {
     if (!s || !s.player) return s;
     const p = s.player;
@@ -39,13 +67,17 @@ window.SGEngine = (() => {
     if (!Array.isArray(s.triggeredBranchEvents)) s.triggeredBranchEvents = [];
     if (s.pendingStoryEvent === undefined) s.pendingStoryEvent = null;
     if (!s.tournamentDoneYear) s.tournamentDoneYear = { duel: 0, debate: 0 };
+    if (!s.customTreasures) s.customTreasures = {};
+    if (!s.alliances) s.alliances = {};
+    if (!s.factions.yellow) s.factions.yellow = deepClone(SGData.FACTIONS.yellow);
 
     if (!p.arcKey) p.arcKey = p.heroId && SGData.STORY_ARCS[p.heroId] ? p.heroId : 'custom';
     if (typeof p.arcStep !== 'number') p.arcStep = 0;
     if (!Array.isArray(p.companions)) p.companions = [];
     if (p.spouseId === undefined) p.spouseId = null;
     if (!Array.isArray(p.shops)) p.shops = [];
-    if (!p.items) p.items = { jinchuang: 1, xingjun: 0 };
+    if (!p.items) p.items = { jinchuang: 1, xingjun: 0, huandan: 0 };
+    if (typeof p.items.huandan !== 'number') p.items.huandan = 0;
     if (!Array.isArray(p.visitedCities)) p.visitedCities = [p.city];
     if (typeof p.missionsDone !== 'number') p.missionsDone = 0;
     if (typeof p.bountiesDone !== 'number') p.bountiesDone = 0;
@@ -53,7 +85,15 @@ window.SGEngine = (() => {
     if (!Array.isArray(p.achievements)) p.achievements = [];
     if (!Array.isArray(p.badges)) p.badges = [];
 
-    // 补充 V2.0 新增名将到旧存档
+    // V3.0 新增：名胜印札、自宅工坊、骰宝统计、锻造序号
+    if (!Array.isArray(p.landmarks)) p.landmarks = [];
+    if (p.workshop === undefined) p.workshop = null;
+    if (!p.gambleStats) p.gambleStats = { wins: 0, losses: 0, netProfit: 0, streak: 0, hitBaozi: false };
+    if (typeof p.craftSeq !== 'number') p.craftSeq = 1;
+    if (typeof p.highestCraftGrade !== 'number') p.highestCraftGrade = 0;
+    if (typeof p.madeHuandan !== 'boolean') p.madeHuandan = false;
+
+    // 补充 V2.0/V3.0 新增名将到旧存档
     SGData.HEROES.forEach(h => {
       if (h.id !== p.heroId && !s.heroes[h.id]) {
         const clone = deepClone(h);
@@ -70,7 +110,7 @@ window.SGEngine = (() => {
   }
 
   function buildInitialWorld(scenarioId = 'sc_190') {
-    const sc = SGData.SCENARIOS.find(x => x.id === scenarioId) || SGData.SCENARIOS[0];
+    const sc = SGData.SCENARIOS.find(x => x.id === scenarioId) || SGData.SCENARIOS[1] || SGData.SCENARIOS[0];
     const cities = {};
     SGData.CITIES.forEach(c => {
       cities[c.id] = deepClone(c);
@@ -95,7 +135,9 @@ window.SGEngine = (() => {
     });
 
     const factions = deepClone(SGData.FACTIONS);
-    if (scenarioId === 'sc_200' || scenarioId === 'sc_208') {
+    if (scenarioId === 'sc_184') {
+      factions.wu.leaderId = 'sunjian';
+    } else if (scenarioId === 'sc_200' || scenarioId === 'sc_208') {
       factions.lu.name = '西凉马氏';
       factions.lu.short = '马';
       factions.lu.leaderId = 'machao';
@@ -149,7 +191,7 @@ window.SGEngine = (() => {
       delete heroes[playerConfig.heroId];
     }
 
-    // 依据剧本自动校准主角初始城池与势力（确保 200/208 剧本下合理落地）
+    // 依据剧本自动校准主角初始城池与势力（确保 184/200/208 剧本下合理落地）
     let startCity = playerConfig.city;
     let startFaction = playerConfig.faction;
     if (startFaction) {
@@ -166,7 +208,7 @@ window.SGEngine = (() => {
     SGData.SKILLS.forEach(sk => { skillXp[sk.id] = 0; });
 
     const s = {
-      version: 2,
+      version: 3,
       scenarioId: sc.id,
       year: sc.year,
       month: sc.month,
@@ -175,6 +217,8 @@ window.SGEngine = (() => {
       cities,
       heroes,
       factions,
+      customTreasures: {},
+      alliances: {},
       player: {
         id: 'player',
         heroId: playerConfig.heroId || null,
@@ -206,9 +250,15 @@ window.SGEngine = (() => {
         techs: [...(playerConfig.techs || ['iron_guard'])],
         cargo: {},
         treasures: ['tr_fine_wine'],
-        items: { jinchuang: 1, xingjun: 0 },
+        items: { jinchuang: 1, xingjun: 0, huandan: 0 },
         equipped: { weapon: null, mount: null, book: null, art: null },
         cards: [],
+        landmarks: [],
+        workshop: null,
+        gambleStats: { wins: 0, losses: 0, netProfit: 0, streak: 0, hitBaozi: false },
+        craftSeq: 1,
+        highestCraftGrade: 0,
+        madeHuandan: false,
         companions: [],
         spouseId: null,
         shops: [],
@@ -312,7 +362,7 @@ window.SGEngine = (() => {
     const out = { ...p.stats };
     Object.values(p.equipped).forEach(tid => {
       if (!tid) return;
-      const tr = SGData.TREASURES.find(x => x.id === tid);
+      const tr = getTreasureById(tid);
       if (!tr || !tr.stat) return;
       Object.entries(tr.stat).forEach(([k, v]) => { out[k] = Math.min(100, (out[k] || 50) + v); });
     });
@@ -354,7 +404,8 @@ window.SGEngine = (() => {
     if (p.equipped.mount === 'tr_chitu') bonus += 0.35;
     else if (p.equipped.mount === 'tr_dilu') bonus += 0.22;
     else if (p.equipped.mount) bonus += 0.12;
-    return Math.min(0.55, bonus);
+    if (hasLandmark('lm_jianchi')) bonus += 0.12;
+    return Math.min(0.62, bonus);
   }
 
   function findPath(fromId, toId) {
@@ -654,6 +705,182 @@ window.SGEngine = (() => {
         msg = '左慈拂袖一笑，道出南北奇货玄机，获利 500 贯、算术经验+65！';
         SGAudio.coin();
         break;
+
+      // V3.0 新增 8 段经典三国分支剧情抉择
+      case 'taoyuan_drink':
+        ['liubei', 'guanyu', 'zhangfei'].forEach(id => boostHero(id, 22));
+        addFame(40);
+        msg = '桃林之下把酒言欢，刘关张皆引你为志同道合之友！（三人亲密+22、名望+40）';
+        SGAudio.fanfare();
+        break;
+      case 'taoyuan_fund':
+        if (p.gold < 200) {
+          ['liubei', 'guanyu', 'zhangfei'].forEach(id => boostHero(id, 14));
+          msg = '囊中尚不足 200 贯，刘备笑言心意已领，反邀你畅饮（三人亲密+14）！';
+        } else {
+          p.gold -= 200;
+          ['liubei', 'guanyu', 'zhangfei'].forEach(id => boostHero(id, 30));
+          p.treasures.push('tr_bronze_sword');
+          addFame(55);
+          msg = '散财助义军！刘关张大为感佩（亲密+30），关羽解佩相赠【百炼环首刀】！';
+          SGAudio.fanfare();
+        }
+        break;
+      case 'taoyuan_duel':
+        launch = {
+          type: 'duel', enemyName: '燕人·张飞', enemyWar: 84, enemySkill: 3,
+          onWin: () => { p.duelWins += 1; p.stats.war = Math.min(100, p.stats.war + 3); p.gold += 300; boostHero('zhangfei', 25); addLog('桃园切磋竟胜张翼德！武勇+3，张飞哈哈大笑赠礼 300 贯！', true); },
+          onLose: () => { boostHero('zhangfei', 14); gainSkillXp('martial', 45); addLog('与张飞酣战数十合虽败犹荣，张飞赞你乃真汉子（亲密+14）！', false); }
+        };
+        break;
+
+      case 'qiandao_help':
+        boostHero('caocao', 28); p.gold += 360; addFame(45);
+        msg = '你以暗道相引助曹操化险为夷！曹操抱拳重谢 360 贯（亲密+28、名望+45）！';
+        SGAudio.fanfare();
+        break;
+      case 'qiandao_debate':
+        launch = {
+          type: 'debate', enemyName: '西凉谋主·李儒', enemyInt: 80, enemySkill: 3, topic: '相府献刀案',
+          onWin: () => { p.debateWins += 1; p.stats.int = Math.min(100, p.stats.int + 3); gainSkillXp('espionage', 65); addFame(55); addLog('舌战李儒成功误导西凉追兵，智谋+3、谍报经验+65！', true); },
+          onLose: () => { gainSkillXp('rhetoric', 35); addLog('李儒老谋深算，你急中生智脱身而出。', false); }
+        };
+        break;
+      case 'qiandao_sell':
+        boostHero('dongzhuo', 22); boostHero('jiaxu', 22); p.gold += 460;
+        msg = '西凉府赏你黄金 460 贯，董卓与贾诩皆刮目相看（亲密+22）！';
+        SGAudio.coin();
+        break;
+
+      case 'sangu_listen':
+        boostHero('zhugeliang', 24); boostHero('liubei', 24);
+        p.stats.int = Math.min(100, p.stats.int + 3); gainSkillXp('tactics', 65);
+        msg = '雪夜聆听千古《隆中对》，豁然开朗！智谋+3、兵法+65、诸葛亮与刘备亲密+24！';
+        SGAudio.fanfare();
+        break;
+      case 'sangu_debate':
+        launch = {
+          type: 'debate', enemyName: '卧龙岗高士', enemyInt: 82, enemySkill: 3, topic: '隆中对策',
+          onWin: () => { p.debateWins += 1; p.treasures.push('tr_art_war'); addFame(50); addLog('草庐对弈论道大胜，获赠孤本【孙子兵法竹简】与名望+50！', true); },
+          onLose: () => { gainSkillXp('rhetoric', 45); addLog('虽略逊一筹，仍得卧龙门下高士点拨（辩才+45）。', false); }
+        };
+        break;
+      case 'sangu_yueying':
+        boostHero('huangyueying', 30); gainSkillXp('commerce', 55); gainSkillXp('farming', 55);
+        msg = '黄月英展露木牛流马精巧图谱！黄月英亲密+30，算术与开垦经验各+55！';
+        SGAudio.fanfare();
+        break;
+
+      case 'changban_fight':
+        launch = {
+          type: 'duel', enemyName: '曹营猛将·夏侯恩', enemyWar: 80, enemySkill: 3,
+          onWin: () => {
+            p.duelWins += 1; p.stats.war = Math.min(100, p.stats.war + 4);
+            if (!p.techs.includes('seven_entries')) p.techs.push('seven_entries');
+            boostHero('zhaoyun', 28); addFame(60);
+            addLog('长坂坡杀出重围！武勇+4、习得绝技【七进七出】，赵云引为生死之交！', true);
+          },
+          onLose: () => { p.hp = Math.max(15, p.hp - 20); boostHero('zhaoyun', 12); addLog('曹军铁骑如潮，你拼力突围而出。', false); }
+        };
+        break;
+      case 'changban_bridge':
+        boostHero('zhangfei', 25); gainSkillXp('tactics', 70); addFame(50);
+        msg = '树梢系枝扬起漫天尘土，疑兵之计惊退强敌！兵法+70、张飞亲密+25！';
+        SGAudio.fanfare();
+        break;
+      case 'changban_escort':
+        p.gold += 480; addFame(65);
+        msg = '护送数百百姓商队平安渡江，获感恩谢银 480 贯、仁名远播（名望+65）！';
+        SGAudio.coin();
+        break;
+
+      case 'ganlu_charm':
+        ['sunshangxiang', 'daqiao', 'xiaoqiao'].forEach(id => boostHero(id, 22));
+        p.stats.charm = Math.min(100, p.stats.charm + 3); addFame(45);
+        msg = '甘露华筵诗礼惊艳满座，吴国太赞不绝口！江东红颜亲密+22、魅力+3！';
+        SGAudio.fanfare();
+        break;
+      case 'ganlu_duel':
+        launch = {
+          type: 'duel', enemyName: '江东枭姬·孙尚香', enemyWar: 83, enemySkill: 3,
+          onWin: () => { p.duelWins += 1; boostHero('sunshangxiang', 32); gainSkillXp('archery', 75); addLog('与孙尚香较技胜出，郡主美目流彩（亲密+32、弓术+75）！', true); },
+          onLose: () => { boostHero('sunshangxiang', 16); gainSkillXp('archery', 40); addLog('孙尚香剑法迅捷，笑称下次再战（亲密+16）。', false); }
+        };
+        break;
+      case 'ganlu_trade':
+        p.gold += 520; p.tradeProfit += 520; boostHero('lusu', 22); gainSkillXp('commerce', 60);
+        msg = '促成江东荆襄大宗商路，净赚佣利 520 贯、鲁肃亲密+22！';
+        SGAudio.coin();
+        break;
+
+      case 'dandao_guan':
+        boostHero('guanyu', 28);
+        if (!p.techs.includes('single_blade')) p.techs.push('single_blade');
+        addFame(65);
+        msg = '随关羽昂首出江亭，江东伏兵无敢近者！习得单挑绝技【单刀赴会】，关羽亲密+28！';
+        SGAudio.fanfare();
+        break;
+      case 'dandao_lusu':
+        launch = {
+          type: 'debate', enemyName: '荆州幕僚', enemyInt: 81, enemySkill: 3, topic: '荆州归属',
+          onWin: () => { p.debateWins += 1; boostHero('lusu', 25); boostHero('zhouyu', 25); p.gold += 450; addLog('江亭据理力争赢得满堂喝彩！鲁肃周瑜亲密+25，赏钱 450 贯！', true); },
+          onLose: () => { boostHero('lusu', 10); gainSkillXp('rhetoric', 40); addLog('双方各执一词，宴席不欢而散。', false); }
+        };
+        break;
+      case 'dandao_peace':
+        Object.values(state.heroes).filter(h => h.city === p.city).forEach(h => boostHero(h.id, 15));
+        gainSkillXp('etiquette', 70); addFame(40);
+        msg = '居中折冲化解剑拔弩张之势！本城名将全员亲密+15、礼法+70！';
+        SGAudio.fanfare();
+        break;
+
+      case 'nanman_debate':
+        launch = {
+          type: 'debate', enemyName: '南蛮王·孟获', enemyInt: 76, enemySkill: 2, topic: '南中教化与互市',
+          onWin: () => { p.debateWins += 1; p.stats.lead = Math.min(100, p.stats.lead + 3); addFame(75); p.gold += 500; addLog('以德服人折服蛮王孟获！统率+3、名望+75、赏钱 500 贯！', true); },
+          onLose: () => { gainSkillXp('rhetoric', 38); addLog('蛮使性情倔强，未能一次说服。', false); }
+        };
+        break;
+      case 'nanman_herb':
+        if (p.gold < 180) {
+          p.items.jinchuang = (p.items.jinchuang || 0) + 1;
+          msg = '盘缠不足 180 贯，蛮商改赠你一瓶【秘传金疮药】。';
+        } else {
+          p.gold -= 180;
+          p.items.huandan = (p.items.huandan || 0) + 1;
+          const prev = p.cargo.herb || { qty: 0, avgCost: 0 };
+          const nextQ = prev.qty + 4;
+          p.cargo.herb = { qty: nextQ, avgCost: Math.round((prev.qty * prev.avgCost + 180) / nextQ) };
+          msg = '换得南疆秘药【九转还魂丹×1】与【云梦药材×4】！';
+          SGAudio.fanfare();
+        }
+        break;
+      case 'nanman_teach':
+        if (p.gold >= 100) p.gold -= 100;
+        p.stats.charm = Math.min(100, p.stats.charm + 4); gainSkillXp('farming', 75); addFame(55);
+        msg = '赠以铁犁农具教化南中！魅力+4、开垦经验+75、仁德传遍西南！';
+        SGAudio.fanfare();
+        break;
+
+      case 'taiping_thunder':
+        if (!p.techs.includes('taiping_art')) p.techs.push('taiping_art');
+        p.stats.int = Math.min(100, p.stats.int + 3); addFame(50);
+        msg = '顿悟《太平要术》玄机！习得合战奇术【太平天雷】，智谋+3！';
+        SGAudio.fanfare();
+        break;
+      case 'taiping_heal':
+        gainSkillXp('medicine', 75);
+        p.items.xingjun = (p.items.xingjun || 0) + 2;
+        p.maxHp += 10; p.hp = p.maxHp;
+        msg = '得南华济世医方！体力上限永久+10，获【青囊行军散×2】，医术大进！';
+        SGAudio.fanfare();
+        break;
+      case 'taiping_mortal':
+        ['lead', 'war', 'int', 'pol', 'charm'].forEach(k => { p.stats[k] = Math.min(100, p.stats[k] + 2); });
+        addFame(45);
+        msg = '南华老仙抚掌大笑：“不迷鬼神而敬苍生，真英雄也！”全属性+2、名望+45！';
+        SGAudio.fanfare();
+        break;
     }
 
     if (msg) addLog(`【奇遇抉择】${msg}`, true);
@@ -745,12 +972,410 @@ window.SGEngine = (() => {
     const p = state.player;
     const it = SGData.CONSUMABLES[itemId];
     if (!it || !(p.items[itemId] > 0)) return { ok: false, msg: '存货不足' };
-    if (p.hp >= p.maxHp) return { ok: false, msg: '当前体力已满，无需服药！' };
+    if (!it.permHp && p.hp >= p.maxHp) return { ok: false, msg: '当前体力已满，无需服药！' };
     p.items[itemId] -= 1;
-    p.hp = clamp(p.hp + it.hp, 0, p.maxHp);
-    SGAudio.debateHit();
+    let extra = '';
+    if (it.permHp) {
+      p.maxHp += it.permHp;
+      p.hp = p.maxHp;
+      const statKeys = ['lead', 'war', 'int', 'pol', 'charm'];
+      const statNames = { lead: '统率', war: '武勇', int: '智谋', pol: '政务', charm: '魅力' };
+      const chosen = pick(statKeys);
+      p.stats[chosen] = Math.min(100, (p.stats[chosen] || 60) + (it.permStat || 1));
+      extra = `体力上限永久+${it.permHp}，基础${statNames[chosen]}+${it.permStat || 1}！`;
+      addLog(`【仙丹奇效】服下【${it.name}】，${extra}`, true);
+      SGAudio.fanfare();
+    } else {
+      p.hp = clamp(p.hp + it.hp, 0, p.maxHp);
+      SGAudio.debateHit();
+    }
     autoSave(); emit();
-    return { ok: true, msg: `服下【${it.name}】，瞬间恢复体力至 ${p.hp}/${p.maxHp}！` };
+    return { ok: true, msg: extra ? `服下【${it.name}】！${extra}` : `服下【${it.name}】，瞬间恢复体力至 ${p.hp}/${p.maxHp}！` };
+  }
+
+  /* ========================================================================
+     V3.0 名胜古迹游历 / 自宅工坊（锻冶/流派踢馆/茶室/医馆）/ 酒肆骰宝 / 诸侯外交
+     ======================================================================== */
+  function exploreLandmark(landmarkId) {
+    const p = state.player;
+    const lm = SGData.LANDMARKS.find(x => x.id === landmarkId);
+    if (!lm) return { ok: false, msg: '名胜不存在' };
+    if (p.city !== lm.cityId) return { ok: false, msg: `需先抵达【${state.cities[lm.cityId]?.name || ''}】方可游历此名胜！` };
+    if (p.landmarks.includes(landmarkId)) return { ok: false, msg: '此名胜印札已收入囊中！' };
+    if (p.hp < 12) return { ok: false, msg: '体力不足 12，请先休整或服药！' };
+
+    p.hp = Math.max(1, p.hp - 12);
+    p.landmarks.push(landmarkId);
+    const fameGain = addFame(35);
+
+    if (lm.perkKey === 'debateSpirit') p.stats.int = Math.min(100, p.stats.int + 2);
+    else if (lm.perkKey === 'battlePts') p.stats.lead = Math.min(100, p.stats.lead + 2);
+    else if (lm.perkKey === 'duelSpirit') p.stats.war = Math.min(100, p.stats.war + 2);
+    else if (lm.perkKey === 'maxHp') { p.maxHp += 15; p.hp = clamp(p.hp + 15, 0, p.maxHp); }
+    else if (lm.perkKey === 'talkBonus') p.stats.charm = Math.min(100, p.stats.charm + 2);
+    else if (lm.perkKey === 'tradeBonus') p.stats.pol = Math.min(100, p.stats.pol + 2);
+    else if (lm.perkKey === 'fameBonus') gainSkillXp('etiquette', 50);
+    else if (lm.perkKey === 'travelForge') gainSkillXp('cavalry', 50);
+
+    addLog(`【名胜印札 · ${lm.name}】${lm.story}（名望+${fameGain}，永久被动：${lm.perkLabel}）`, true);
+    advanceDays(2);
+    checkAchievements();
+    SGAudio.fanfare();
+    autoSave(); emit();
+    return { ok: true, landmark: lm, msg: `获赠【${lm.name}印札】！永久解锁：${lm.perkLabel}` };
+  }
+
+  function buildWorkshop(type, customName = '') {
+    const p = state.player;
+    const def = SGData.WORKSHOPS[type];
+    if (!def) return { ok: false, msg: '工坊类型无效' };
+    if (p.workshop && p.workshop.type === type) return { ok: false, msg: `宅邸早已兴建【${def.name}】！` };
+    const cost = p.workshop ? 200 : def.cost;
+    if (p.gold < cost) return { ok: false, msg: `兴建工坊需 ${cost} 贯本金！` };
+    p.gold -= cost;
+    const prevDojos = p.workshop?.conqueredDojos || [];
+    const defaultName = type === 'dojo_sect' ? `${p.name}氏无双流` : `${p.name}氏${def.name}`;
+    const cleanName = (customName || '').trim().slice(0, 10) || defaultName;
+    p.workshop = {
+      type,
+      name: cleanName,
+      level: 1,
+      crafted: 0,
+      disciples: type === 'dojo_sect' ? 4 : 0,
+      sectFame: 0,
+      conqueredDojos: prevDojos
+    };
+    addFame(25);
+    addLog(`【自宅立业】于个人宅邸建成【${cleanName}】（${def.name}），开启太阁百业求道之路！`, true);
+    SGAudio.fanfare();
+    autoSave(); emit();
+    return { ok: true, msg: `【${cleanName}】隆重落成！` };
+  }
+
+  function forgeWeapon() {
+    const p = state.player;
+    if (!p.workshop || p.workshop.type !== 'forge') return { ok: false, msg: '需先建成【神兵锻冶屋】！' };
+    if (p.gold < 140) return { ok: false, msg: '购置精铁与炭火需 140 贯！' };
+    if (p.hp < 20) return { ok: false, msg: '体力不足 20，请先休养或服药！' };
+    p.gold -= 140;
+    p.hp = Math.max(1, p.hp - 20);
+
+    const eff = getEffectiveStats();
+    const roll = rand(1, 100) + (p.skills.martial || 0) * 8 + Math.round(eff.pol * 0.25) + (hasLandmark('lm_jianchi') ? 16 : 0) + Math.min(20, p.workshop.crafted * 4);
+    let grade = 2, prefixPool = ['精钢', '百炼', '寒铁', '镇军'], warBonus = rand(4, 6), extraStat = {}, price = 290;
+    if (roll >= 122) {
+      grade = 5; prefixPool = ['真龙', '太阿', '干将', '破军', '天问'];
+      warBonus = rand(12, 15); extraStat = { lead: rand(2, 4) }; price = 1880;
+    } else if (roll >= 96) {
+      grade = 4; prefixPool = ['赤焰', '青冥', '霜雪', '惊鸿', '玄铁'];
+      warBonus = rand(8, 11); extraStat = { charm: rand(1, 3) }; price = 1080;
+    } else if (roll >= 68) {
+      grade = 3; prefixPool = ['斩风', '流云', '虎啸', '青锋'];
+      warBonus = rand(6, 8); price = 560;
+    }
+    const baseWeapon = pick(['环首刀', '长枪', '宝剑', '画戟', '战斧']);
+    const id = `craft_${p.craftSeq++}`;
+    const item = {
+      id,
+      name: `${pick(prefixPool)}·${baseWeapon}`,
+      type: 'weapon',
+      grade,
+      price,
+      stat: { war: warBonus, ...extraStat },
+      crafted: true,
+      desc: `${p.workshop.name}亲手锻铸的 ${grade} 品名兵，锋芒逼人！`
+    };
+    state.customTreasures[id] = item;
+    p.treasures.push(id);
+    p.workshop.crafted += 1;
+    p.highestCraftGrade = Math.max(p.highestCraftGrade || 0, grade);
+    gainSkillXp('martial', 25);
+    gainSkillXp('commerce', 15);
+    addLog(`【神兵出炉】铸成 ${grade} 品名兵【${item.name}】（武勇+${warBonus}，市估 ${price} 贯）！`, grade >= 4);
+    advanceDays(4);
+    checkAchievements();
+    if (grade >= 4) SGAudio.fanfare(); else SGAudio.clash();
+    autoSave(); emit();
+    return { ok: true, item, msg: `锻造成功！获 ${grade} 品【${item.name}】（武勇+${warBonus}，估值 ${price} 贯）！` };
+  }
+
+  function trainSectDisciples() {
+    const p = state.player;
+    if (!p.workshop || p.workshop.type !== 'dojo_sect') return { ok: false, msg: '需先创立【自创流派道场】！' };
+    if (p.hp < 15) return { ok: false, msg: '体力不足 15！' };
+    p.hp = Math.max(1, p.hp - 15);
+    const added = rand(2, 4);
+    p.workshop.disciples = Math.min(40, (p.workshop.disciples || 0) + added);
+    p.workshop.sectFame = (p.workshop.sectFame || 0) + 18;
+    gainSkillXp('martial', 38);
+    addFame(15);
+    addLog(`【道场稽古】于【${p.workshop.name}】演武授徒，新收门人 ${added} 名（现共 ${p.workshop.disciples} 名）！`, false);
+    advanceDays(4);
+    SGAudio.clash();
+    autoSave(); emit();
+    return { ok: true, msg: `门人增至 ${p.workshop.disciples} 名，武艺经验+38，每月束脩 ${p.workshop.disciples * 8} 贯！` };
+  }
+
+  function getCityDojoMaster(cityId) {
+    const city = state.cities[cityId];
+    if (!city) return null;
+    const titles = {
+      beiping: '幽燕铁枪师', yecheng: '河北大刀客', changan: '关中重戟手', luoyang: '帝都剑馆主',
+      xuchang: '豫州武教头', xiapi: '徐州双刃侠', shouchun: '淮南枪棒师', jianye: '吴越剑道宗师',
+      xiangyang: '荆襄棍法名宿', jiangling: '江汉水寨武师', hanzhong: '秦巴刀客', chengdu: '蜀中剑圣传人'
+    };
+    return {
+      cityId,
+      cityName: city.name,
+      name: `${city.name}·${titles[cityId] || '武馆宗师'}`,
+      war: 64 + city.scale * 5,
+      skill: city.scale >= 5 ? 3 : 2,
+      rewardGold: 180 + city.scale * 45
+    };
+  }
+
+  function recordDojoVictory(cityId) {
+    const p = state.player;
+    const master = getCityDojoMaster(cityId);
+    if (!master || !p.workshop) return;
+    if (!p.workshop.conqueredDojos.includes(cityId)) {
+      p.workshop.conqueredDojos.push(cityId);
+    }
+    p.gold += master.rewardGold;
+    p.duelWins += 1;
+    p.workshop.disciples = Math.min(40, (p.workshop.disciples || 0) + 5);
+    p.workshop.sectFame = (p.workshop.sectFame || 0) + 35;
+    addFame(45);
+    gainSkillXp('martial', 60);
+    addLog(`【踢馆扬威】以【${p.workshop.name}】绝学力克${master.name}！收徒+5，获赏 ${master.rewardGold} 贯！`, true);
+    checkCareerPromotion();
+    checkAchievements();
+    SGAudio.fanfare();
+    autoSave(); emit();
+  }
+
+  function craftTeaware() {
+    const p = state.player;
+    if (!p.workshop || p.workshop.type !== 'teahouse') return { ok: false, msg: '需先建成【风雅琴茶轩】！' };
+    if (p.gold < 90) return { ok: false, msg: '备料烧窑需 90 贯！' };
+    if (p.hp < 14) return { ok: false, msg: '体力不足 14！' };
+    p.gold -= 90;
+    p.hp = Math.max(1, p.hp - 14);
+    const high = Math.random() < (0.32 + (p.skills.etiquette || 0) * 0.14);
+    const grade = high ? 4 : 3;
+    const id = `craft_${p.craftSeq++}`;
+    const item = {
+      id,
+      name: high ? pick(['曜变天目茶盏', '秘色青瓷莲花炉', '古韵紫砂梅影壶']) : pick(['素雅建窑茶碗', '竹影白瓷茶壶', '松风青瓷盏']),
+      type: 'art',
+      grade,
+      price: high ? 920 : 480,
+      stat: { charm: high ? 8 : 5, pol: high ? 4 : 2 },
+      crafted: true,
+      desc: `${p.workshop.name}秘制 ${grade} 品雅器，名士红颜皆爱不释手！`
+    };
+    state.customTreasures[id] = item;
+    p.treasures.push(id);
+    p.workshop.crafted += 1;
+    p.highestCraftGrade = Math.max(p.highestCraftGrade || 0, grade);
+    gainSkillXp('etiquette', 34);
+    addLog(`【巧手制器】烧成 ${grade} 品雅器【${item.name}】（魅力+${item.stat.charm}，估价 ${item.price} 贯）！`, high);
+    advanceDays(3);
+    checkAchievements();
+    SGAudio.fanfare();
+    autoSave(); emit();
+    return { ok: true, item, msg: `烧制成功！获 ${grade} 品【${item.name}】！` };
+  }
+
+  function hostTeaParty() {
+    const p = state.player;
+    if (!p.workshop || p.workshop.type !== 'teahouse') return { ok: false, msg: '需先建成【风雅琴茶轩】！' };
+    if (p.gold < 100) return { ok: false, msg: '举办茶会雅集需 100 贯茶点费！' };
+    if (p.hp < 16) return { ok: false, msg: '体力不足 16！' };
+    const locals = Object.values(state.heroes)
+      .filter(h => h.city === p.city)
+      .sort((a, b) => a.affinity - b.affinity);
+    if (!locals.length) return { ok: false, msg: '本城目前暂无名将驻留，换座城池再办雅集吧！' };
+
+    p.gold -= 100;
+    p.hp = Math.max(1, p.hp - 16);
+    const guests = locals.slice(0, 3);
+    const gainBase = 18 + (p.skills.etiquette || 0) * 2;
+    const names = [];
+    guests.forEach(h => {
+      const g = gainBase + rand(0, 5);
+      h.affinity = clamp(h.affinity + g, 0, 100);
+      checkHeroCardUnlock(h);
+      names.push(`${h.name}(+${g})`);
+    });
+    gainSkillXp('etiquette', 45);
+    addFame(25);
+    addLog(`【茶会雅集】于【${p.workshop.name}】烹茶待客，宾客尽欢：${names.join('、')}！`, true);
+    advanceDays(2);
+    SGAudio.fanfare();
+    autoSave(); emit();
+    return { ok: true, msg: `雅集圆满！${names.join('、')} 亲密暴涨！` };
+  }
+
+  function compoundElixir() {
+    const p = state.player;
+    if (!p.workshop || p.workshop.type !== 'clinic') return { ok: false, msg: '需先建成【青囊悬壶医馆】！' };
+    if (p.gold < 80) return { ok: false, msg: '采购药材需 80 贯！' };
+    if (p.hp < 15) return { ok: false, msg: '体力不足 15！' };
+    p.gold -= 80;
+    p.hp = Math.max(1, p.hp - 15);
+    p.items.jinchuang = (p.items.jinchuang || 0) + 2;
+    p.items.xingjun = (p.items.xingjun || 0) + 1;
+    const rareChance = 0.24 + (p.skills.medicine || 0) * 0.14;
+    const gotRare = Math.random() < rareChance;
+    if (gotRare) {
+      p.items.huandan = (p.items.huandan || 0) + 1;
+      p.madeHuandan = true;
+    }
+    p.workshop.crafted += 1;
+    gainSkillXp('medicine', 44);
+    addLog(`【青囊炼丹】炼成金疮药×2、行军散×1${gotRare ? '，竟意外凝出仙丹【九转还魂丹×1】！' : '。'}`, gotRare);
+    advanceDays(3);
+    checkAchievements();
+    if (gotRare) SGAudio.fanfare(); else SGAudio.debateHit();
+    autoSave(); emit();
+    return { ok: true, gotRare, msg: gotRare ? '炼丹大成！获金疮药×2、行军散×1 与珍稀【九转还魂丹×1】！' : '炼丹成功！获秘传金疮药×2、青囊行军散×1！' };
+  }
+
+  function runClinicCharity() {
+    const p = state.player;
+    if (!p.workshop || p.workshop.type !== 'clinic') return { ok: false, msg: '需先建成【青囊悬壶医馆】！' };
+    if (p.hp < 18) return { ok: false, msg: '体力不足 18！' };
+    p.hp = Math.max(1, p.hp - 18);
+    const earned = 120 + (p.skills.medicine || 0) * 30;
+    p.gold += earned;
+    const f = addFame(42);
+    const city = state.cities[p.city];
+    if (city) city.agri = Math.min(100, city.agri + 2);
+    gainSkillXp('medicine', 48);
+    addLog(`【悬壶济世】于【${city.name}】施医赠药活人甚众！获诊金 ${earned} 贯、名望+${f}！`, true);
+    advanceDays(3);
+    SGAudio.coin();
+    autoSave(); emit();
+    return { ok: true, msg: `义诊圆满！获诊金 ${earned} 贯、名望+${f}，本城农业+2！` };
+  }
+
+  // 酒肆骰宝小游戏（3颗骰子押大小或豹子）
+  function playDiceGame(bet, pickType) {
+    const p = state.player;
+    const wager = Number(bet);
+    if (!wager || wager <= 0) return { ok: false, msg: '下注金额无效' };
+    if (p.gold < wager) return { ok: false, msg: `囊中不足 ${wager} 贯！` };
+    if (!['small', 'big', 'baozi'].includes(pickType)) return { ok: false, msg: '押注类型无效' };
+
+    const dice = [rand(1, 6), rand(1, 6), rand(1, 6)];
+    const sum = dice[0] + dice[1] + dice[2];
+    const isBaozi = dice[0] === dice[1] && dice[1] === dice[2];
+    let won = false;
+    let delta = -wager;
+
+    if (pickType === 'baozi') {
+      if (isBaozi) {
+        won = true;
+        delta = wager * 8;
+        p.gambleStats.hitBaozi = true;
+      }
+    } else if (!isBaozi) {
+      if ((pickType === 'small' && sum <= 10) || (pickType === 'big' && sum >= 11)) {
+        won = true;
+        delta = wager;
+      }
+    }
+
+    p.gold += delta;
+    p.gambleStats.netProfit = (p.gambleStats.netProfit || 0) + delta;
+    if (won) {
+      p.gambleStats.wins = (p.gambleStats.wins || 0) + 1;
+      p.gambleStats.streak = (p.gambleStats.streak || 0) + 1;
+      if (pickType === 'baozi') SGAudio.fanfare(); else SGAudio.coin();
+    } else {
+      p.gambleStats.losses = (p.gambleStats.losses || 0) + 1;
+      p.gambleStats.streak = 0;
+      SGAudio.fail();
+    }
+
+    const resLabel = isBaozi ? `豹子 ${dice[0]}-${dice[1]}-${dice[2]}！` : `${sum} 点（${sum <= 10 ? '小' : '大'}）`;
+    const msg = won
+      ? `开盅：${resLabel} 恭喜赢取 +${delta} 贯！`
+      : `开盅：${resLabel} 惜败 ${wager} 贯。`;
+    if (won && delta >= 200) addLog(`【酒肆骰宝】押中${resLabel}大赢 ${delta} 贯！`, true);
+    checkAchievements();
+    autoSave(); emit();
+    return { ok: true, dice, sum, isBaozi, won, delta, msg };
+  }
+
+  // 高阶官职（太守/诸侯）：治城内政 & 诸侯外交（同盟 / 劝降）
+  function isAlliedWith(facA, facB) {
+    if (!state || !state.alliances || !facA || !facB) return false;
+    const pFac = state.player.faction;
+    if (!pFac) return false;
+    const nowM = getAbsMonth();
+    if (facA === pFac && (state.alliances[facB] || 0) >= nowM) return true;
+    if (facB === pFac && (state.alliances[facA] || 0) >= nowM) return true;
+    return false;
+  }
+
+  function developOwnCity() {
+    const p = state.player;
+    const city = state.cities[p.city];
+    if (!p.faction || city.faction !== p.faction || (p.rank < 6 && p.faction !== 'player')) {
+      return { ok: false, msg: '需任【太守】以上或自立诸侯方可亲政建设本城！' };
+    }
+    if (p.gold < 200) return { ok: false, msg: '兴修城建需拨款 200 贯！' };
+    if (p.hp < 15) return { ok: false, msg: '体力不足 15！' };
+    p.gold -= 200;
+    p.hp = Math.max(1, p.hp - 15);
+    city.agri = Math.min(100, city.agri + 6);
+    city.comm = Math.min(100, city.comm + 6);
+    city.def = Math.min(100, city.def + 5);
+    city.troops = Math.min(28000, city.troops + 900);
+    p.merit += 65;
+    addFame(20);
+    gainSkillXp('farming', 30);
+    addLog(`【太守施政】亲自督建【${city.name}】，农商城防大兴，增兵 900！`, true);
+    advanceDays(3);
+    SGAudio.fanfare();
+    autoSave(); emit();
+    return { ok: true, msg: `【${city.name}】农商+6、城防+5、驻军+900！` };
+  }
+
+  function formAlliance(targetFactionId) {
+    const p = state.player;
+    const fac = state.factions[targetFactionId];
+    if (!p.faction || !fac || targetFactionId === p.faction) return { ok: false, msg: '目标势力无效' };
+    state.alliances[targetFactionId] = getAbsMonth() + 12;
+    Object.values(state.heroes).filter(h => h.faction === targetFactionId).forEach(h => boostHero(h.id, 10));
+    p.merit += 100;
+    addFame(35);
+    addLog(`【合纵连横】与【${fac.name}】缔结十二个月攻守同盟，两军互不犯境！`, true);
+    SGAudio.fanfare();
+    autoSave(); emit();
+    return { ok: true, msg: `成功与【${fac.name}】结盟 12 个月！` };
+  }
+
+  function persuadeSurrender(targetFactionId) {
+    const p = state.player;
+    const fac = state.factions[targetFactionId];
+    if (!p.faction || !fac) return { ok: false, msg: '势力无效' };
+    const tCities = Object.values(state.cities).filter(c => c.faction === targetFactionId);
+    if (tCities.length !== 1) return { ok: false, msg: '仅当对方仅剩 1 座孤城时方可劝降！' };
+    const tc = tCities[0];
+    tc.faction = p.faction;
+    tc.governor = assignCityGovernor(tc, p.faction);
+    Object.values(state.heroes).filter(h => h.faction === targetFactionId).forEach(h => { h.faction = p.faction; });
+    p.merit += 320;
+    addFame(120);
+    addLog(`【不战屈兵】成功劝降【${fac.name}】，【${tc.name}】举城归附，旗下群英尽入帐下！`, true);
+    checkCareerPromotion();
+    checkAchievements();
+    SGAudio.fanfare();
+    autoSave(); emit();
+    return { ok: true, msg: `【${fac.name}】纳土归降，【${tc.name}】归入版图！` };
   }
 
   // 年度盛会（4月春季英雄演武大会 / 10月秋季名士清谈大会）
@@ -792,7 +1417,7 @@ window.SGEngine = (() => {
     state.tournamentDoneYear[type] = state.year;
     if (won) {
       p.gold += 800;
-      p.fame += 120;
+      addFame(120);
       p.tournamentWins[type] = (p.tournamentWins[type] || 0) + 1;
       const prizePool = SGData.TREASURES.filter(t => t.grade >= 4 && (type === 'duel' ? ['weapon', 'mount'].includes(t.type) : ['book', 'art'].includes(t.type)));
       const prize = pick(prizePool);
@@ -805,7 +1430,7 @@ window.SGEngine = (() => {
       SGAudio.fanfare();
       return { prize: prize?.name || '珍宝' };
     } else {
-      p.fame += 20;
+      addFame(20);
       addLog(`参加年度盛会虽止步半途，亦大开眼界（名望+20）。`, false);
     }
     autoSave(); emit();
@@ -837,6 +1462,11 @@ window.SGEngine = (() => {
     if (Object.values(p.skills).filter(v => v >= 4).length >= 3) unlock('master');
     const arcLen = (SGData.STORY_ARCS[p.arcKey] || SGData.STORY_ARCS.custom).length;
     if (p.arcStep >= arcLen) unlock('legend');
+    // V3.0 新增四大成就
+    if (p.workshop && p.workshop.type === 'dojo_sect' && (p.workshop.conqueredDojos?.length || 0) >= 3) unlock('sect_master');
+    if ((p.highestCraftGrade || 0) >= 4 || p.madeHuandan) unlock('master_smith');
+    if ((p.landmarks?.length || 0) >= 5) unlock('traveler');
+    if ((p.gambleStats?.netProfit || 0) >= 400 || p.gambleStats?.hitBaozi) unlock('gambler');
   }
 
   /* ========================================================================
@@ -905,6 +1535,24 @@ window.SGEngine = (() => {
       addLog(`名下 ${p.shops.length} 处商栈送来本月红利共 ${totalDiv} 贯！`, false);
     }
 
+    // 自创流派道场月度弟子束脩
+    if (p.workshop && p.workshop.type === 'dojo_sect' && p.workshop.disciples > 0) {
+      const tuition = p.workshop.disciples * 8;
+      p.gold += tuition;
+      addLog(`【${p.workshop.name}】${p.workshop.disciples} 名门下弟子奉上本月束脩 ${tuition} 贯！`, false);
+    }
+
+    // 清理到期同盟
+    if (state.alliances) {
+      const nowM = getAbsMonth();
+      Object.keys(state.alliances).forEach(fid => {
+        if (state.alliances[fid] < nowM) {
+          delete state.alliances[fid];
+          addLog(`与【${state.factions[fid]?.name || fid}】的攻守同盟已届满期满。`, false);
+        }
+      });
+    }
+
     p.hp = clamp(p.hp + 8 + (p.skills.medicine || 0) * 3, 0, p.maxHp);
     refreshMarkets(state);
     refreshBounties(state);
@@ -930,7 +1578,7 @@ window.SGEngine = (() => {
         addLog(`【天下大势】${ev.title}：${ev.body}`, true);
         if (ev.effect === 'war_boom') state.globalFlags.warBoom = true;
         if (ev.effect === 'wu_boost' && state.cities.jianye) state.cities.jianye.troops += 2200;
-        if (ev.effect === 'fame_boost') p.fame += 15;
+        if (ev.effect === 'fame_boost') addFame(15);
       }
     });
 
@@ -971,7 +1619,7 @@ window.SGEngine = (() => {
     const atkCity = pick(candidates);
     const neighbors = getNeighbors(atkCity.id)
       .map(n => state.cities[n.id])
-      .filter(n => n.faction !== atkCity.faction);
+      .filter(n => n.faction !== atkCity.faction && !isAlliedWith(atkCity.faction, n.faction));
     if (!neighbors.length) return;
 
     const defCity = pick(neighbors);
@@ -1169,8 +1817,9 @@ window.SGEngine = (() => {
     const base = city.prices[goodId];
     const hasShop = (p.shops || []).includes(city.id);
     const compCommBonus = (p.companions || []).some(cid => (state.heroes[cid]?.skills?.commerce || 0) >= 3) ? 0.06 : 0;
+    const baidiBonus = hasLandmark('lm_baidi') ? 0.06 : 0;
     const buyPrice = Math.round(base * (hasShop ? 0.9 : 1.0));
-    const sellPrice = Math.round(base * (1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0) + compCommBonus));
+    const sellPrice = Math.round(base * (1 + (p.skills.commerce || 0) * 0.04 + (hasShop ? 0.08 : 0) + compCommBonus + baidiBonus));
     return { buyPrice, sellPrice };
   }
 
@@ -1222,7 +1871,7 @@ window.SGEngine = (() => {
 
   function buyTreasure(treasureId) {
     const p = state.player;
-    const tr = SGData.TREASURES.find(x => x.id === treasureId);
+    const tr = getTreasureById(treasureId);
     if (!tr) return { ok: false, msg: '宝物不存在' };
     if (p.gold < tr.price) return { ok: false, msg: '钱财不足！' };
     p.gold -= tr.price;
@@ -1233,9 +1882,28 @@ window.SGEngine = (() => {
     return { ok: true };
   }
 
+  function sellTreasure(treasureId) {
+    const p = state.player;
+    const idx = p.treasures.indexOf(treasureId);
+    if (idx === -1) return { ok: false, msg: '行囊中无此珍宝' };
+    const tr = getTreasureById(treasureId);
+    if (!tr) return { ok: false, msg: '珍宝信息无效' };
+    p.treasures.splice(idx, 1);
+    if (p.equipped[tr.type] === tr.id && !p.treasures.includes(tr.id)) p.equipped[tr.type] = null;
+    const rate = tr.crafted ? 0.72 : 0.6;
+    const sellVal = Math.max(80, Math.round(tr.price * rate));
+    p.gold += sellVal;
+    p.tradeProfit += Math.round(sellVal * 0.45);
+    addLog(`于珍宝阁售出【${tr.name}】，得款 ${sellVal} 贯！`, false);
+    checkCareerPromotion();
+    SGAudio.coin();
+    autoSave(); emit();
+    return { ok: true, sellVal, msg: `售出【${tr.name}】，入账 ${sellVal} 贯！` };
+  }
+
   function equipTreasure(treasureId) {
     const p = state.player;
-    const tr = SGData.TREASURES.find(x => x.id === treasureId);
+    const tr = getTreasureById(treasureId);
     if (!tr || !['weapon', 'mount', 'book', 'art'].includes(tr.type)) return { ok: false, msg: '此物仅可用于赠礼。' };
     p.equipped[tr.type] = p.equipped[tr.type] === tr.id ? null : tr.id;
     SGAudio.click();
@@ -1405,7 +2073,8 @@ window.SGEngine = (() => {
       if (p.hp < 8) return { ok: false, msg: '体力不足，请先休整' };
       p.hp -= 8;
       const eff = getEffectiveStats();
-      const gain = Math.round(7 + eff.charm * 0.08 + (p.skills.etiquette || 0) * 3 + rand(0, 4));
+      const baseGain = 7 + eff.charm * 0.08 + (p.skills.etiquette || 0) * 3 + rand(0, 4);
+      const gain = Math.round(baseGain * (hasLandmark('lm_tongque') ? 1.25 : 1.0));
       h.affinity = clamp(h.affinity + gain, 0, 100);
       gainSkillXp('etiquette', 14);
       advanceDays(1);
@@ -1417,7 +2086,8 @@ window.SGEngine = (() => {
     if (action === 'gift') {
       const trIdx = p.treasures.indexOf(payload);
       if (trIdx === -1) return { ok: false, msg: '行囊中无此珍宝' };
-      const tr = SGData.TREASURES.find(x => x.id === payload);
+      const tr = getTreasureById(payload);
+      if (!tr) return { ok: false, msg: '珍宝信息无效' };
       p.treasures.splice(trIdx, 1);
       if (p.equipped[tr.type] === tr.id && !p.treasures.includes(tr.id)) p.equipped[tr.type] = null;
 
@@ -1672,7 +2342,12 @@ window.SGEngine = (() => {
     newGameCustom,
     formatDate,
     getSeason,
+    getAbsMonth,
     addLog,
+    getTreasureById,
+    hasLandmark,
+    addFame,
+    getCombatInitBonuses,
     getEffectiveStats,
     getRankInfo,
     getMaxCargo,
@@ -1688,6 +2363,21 @@ window.SGEngine = (() => {
     buyShop,
     buyConsumable,
     useConsumable,
+    exploreLandmark,
+    buildWorkshop,
+    forgeWeapon,
+    trainSectDisciples,
+    getCityDojoMaster,
+    recordDojoVictory,
+    craftTeaware,
+    hostTeaParty,
+    compoundElixir,
+    runClinicCharity,
+    playDiceGame,
+    isAlliedWith,
+    developOwnCity,
+    formAlliance,
+    persuadeSurrender,
     getActiveTournament,
     finishTournament,
     checkAchievements,
@@ -1699,6 +2389,7 @@ window.SGEngine = (() => {
     buyGood,
     sellGood,
     buyTreasure,
+    sellTreasure,
     equipTreasure,
     getAvailableMissions,
     acceptMission,

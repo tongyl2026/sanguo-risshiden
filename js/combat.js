@@ -10,7 +10,7 @@ window.SGCombat = (() => {
      1. 武将单挑引擎 (太阁风招式克制 + 斗志奥义)
      克制关系: heavy(猛击) > guard(架招) > quick(快斩) > heavy(猛击)
      ------------------------------------------------------------------------ */
-  function createDuel({ playerName, playerWar, playerSkill, playerTechs, enemyName, enemyWar, enemySkill = 2, enemyTech = null, onFinish }) {
+  function createDuel({ playerName, playerWar, playerSkill, playerTechs, enemyName, enemyWar, enemySkill = 2, enemyTech = null, initSpirit = 30, onFinish }) {
     const pMaxHp = 110 + Math.round(playerWar * 0.9) + playerSkill * 12;
     const eMaxHp = 105 + Math.round(enemyWar * 0.9) + enemySkill * 10;
 
@@ -19,7 +19,10 @@ window.SGCombat = (() => {
       round: 1,
       done: false,
       winner: null,
-      player: { name: playerName, war: playerWar, skill: playerSkill, hp: pMaxHp, maxHp: pMaxHp, spirit: 30, techs: playerTechs.filter(id => SGData.TECHNIQUES[id]?.mode === 'duel') },
+      lastPDmg: 0,
+      lastEDmg: 0,
+      lastTag: '',
+      player: { name: playerName, war: playerWar, skill: playerSkill, hp: pMaxHp, maxHp: pMaxHp, spirit: clamp(initSpirit, 0, 100), techs: playerTechs.filter(id => SGData.TECHNIQUES[id]?.mode === 'duel') },
       enemy:  { name: enemyName,  war: enemyWar,  skill: enemySkill,  hp: eMaxHp, maxHp: eMaxHp, spirit: 25, tech: (enemyTech && SGData.TECHNIQUES[enemyTech]?.mode === 'duel') ? enemyTech : null },
       enemyIntent: 'heavy',
       intentHint: '',
@@ -152,6 +155,9 @@ window.SGCombat = (() => {
 
       e.hp = clamp(e.hp - pDmg, 0, e.maxHp);
       p.hp = clamp(p.hp - eDmg, 0, p.maxHp);
+      duel.lastPDmg = pDmg;
+      duel.lastEDmg = eDmg;
+      duel.lastTag = pDmg > eDmg ? 'win' : (eDmg > pDmg ? 'hit' : 'even');
       duel.log = lines.join(' ');
       duel.round += 1;
 
@@ -175,7 +181,7 @@ window.SGCombat = (() => {
   /* ------------------------------------------------------------------------
      2. 谋士舌战引擎 (大义 > 利害 > 情理 > 大义 + 辩论奥义)
      ------------------------------------------------------------------------ */
-  function createDebate({ playerName, playerInt, playerSkill, playerTechs, enemyName, enemyInt, enemySkill = 2, topic = '天下大势', onFinish }) {
+  function createDebate({ playerName, playerInt, playerSkill, playerTechs, enemyName, enemyInt, enemySkill = 2, topic = '天下大势', initSpirit = 30, onFinish }) {
     const pMax = 100 + Math.round(playerInt * 0.85) + playerSkill * 12;
     const eMax = 96 + Math.round(enemyInt * 0.85) + enemySkill * 10;
 
@@ -185,7 +191,10 @@ window.SGCombat = (() => {
       round: 1,
       done: false,
       winner: null,
-      player: { name: playerName, int: playerInt, skill: playerSkill, hp: pMax, maxHp: pMax, spirit: 30, techs: playerTechs.filter(id => SGData.TECHNIQUES[id]?.mode === 'debate') },
+      lastPDmg: 0,
+      lastEDmg: 0,
+      lastTag: '',
+      player: { name: playerName, int: playerInt, skill: playerSkill, hp: pMax, maxHp: pMax, spirit: clamp(initSpirit, 0, 100), techs: playerTechs.filter(id => SGData.TECHNIQUES[id]?.mode === 'debate') },
       enemy:  { name: enemyName,  int: enemyInt,  skill: enemySkill,  hp: eMax, maxHp: eMax, spirit: 20 },
       enemyIntent: 'righteous',
       intentHint: '',
@@ -266,6 +275,9 @@ window.SGCombat = (() => {
 
       e.hp = clamp(e.hp - pDmg, 0, e.maxHp);
       p.hp = clamp(p.hp - eDmg, 0, p.maxHp);
+      debate.lastPDmg = pDmg;
+      debate.lastEDmg = eDmg;
+      debate.lastTag = pDmg > eDmg ? 'win' : (eDmg > pDmg ? 'hit' : 'even');
       debate.round += 1;
 
       if (e.hp <= 0 || p.hp <= 0) {
@@ -287,7 +299,7 @@ window.SGCombat = (() => {
   /* ------------------------------------------------------------------------
      3. 战棋合战引擎 (6列 x 5行 竖屏手机优化战棋)
      ------------------------------------------------------------------------ */
-  function createTacticalBattle({ playerName, playerStats, playerSkills, playerTechs, playerTroops, targetCity, enemyLeader, companions = [], onFinish }) {
+  function createTacticalBattle({ playerName, playerStats, playerSkills, playerTechs, playerTroops, targetCity, enemyLeader, companions = [], initCommandPts = 40, onFinish }) {
     const COLS = 6, ROWS = 5;
     // 构建地形图
     const terrain = [];
@@ -333,7 +345,7 @@ window.SGCombat = (() => {
       terrain,
       units,
       turn: 1,
-      commandPts: 40,
+      commandPts: clamp(initCommandPts, 0, 100),
       selectedId: 'a1',
       targetCity,
       techs: playerTechs.filter(id => SGData.TECHNIQUES[id]?.mode === 'battle'),
@@ -488,6 +500,15 @@ window.SGCombat = (() => {
         });
         allies.forEach(a => { a.acted = false; a.moved = false; });
         battle.log = `【战法·${t.name}】白衣奇兵暗渡突袭，敌军大乱折损 ${total} 兵马，我军全员乘胜再动！`;
+        SGAudio.fanfare();
+      } else if (t.id === 'taiping_art') {
+        let total = 0;
+        enemies.forEach(e => {
+          const d = Math.round(420 + (playerStats.int || 78) * 5.2 + (playerSkills.tactics || 0) * 115);
+          e.hp = Math.max(0, e.hp - d);
+          total += d;
+        });
+        battle.log = `【奇术·${t.name}】黑云压城、天雷滚滚！敌全军共折损 ${total} 兵马，阵脚大乱！`;
         SGAudio.fanfare();
       } else if (t.id === 'fire_attack' || t.id === 'arrow_volley') {
         let total = 0;
